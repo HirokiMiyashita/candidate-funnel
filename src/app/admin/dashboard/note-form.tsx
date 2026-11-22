@@ -57,7 +57,7 @@ export function NoteForm({ candidateId, applicationId }: { candidateId: string; 
         <Button type="submit" size="sm" disabled={!body.trim() || body.length > MAX || create.isPending}>
           {create.isPending ? "保存中..." : "メモを追加"}
         </Button>
-        <span className="text-xs text-muted-foreground">⌘ / Ctrl + Enter でも追加できます</span>
+        <span className="hidden text-xs text-muted-foreground sm:inline">⌘ / Ctrl + Enter でも追加できます</span>
         <span className={`ml-auto text-xs tabular-nums ${body.length > MAX ? "text-destructive" : "text-muted-foreground"}`}>
           {body.length}/{MAX}
         </span>

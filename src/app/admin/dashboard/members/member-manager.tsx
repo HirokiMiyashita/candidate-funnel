@@ -118,9 +118,9 @@ export function MemberManager({ initial, myRole }: { initial: AdminMember[]; myR
           return (
             <li key={m.userId} className="flex flex-wrap items-center gap-3 p-4">
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 truncate font-medium">
-                  {m.email}
-                  {m.isMe && <span className="text-xs font-normal text-muted-foreground">（あなた）</span>}
+                <p className="flex items-center gap-2 font-medium">
+                  <span className="min-w-0 truncate">{m.email}</span>
+                  {m.isMe && <span className="shrink-0 text-xs font-normal text-muted-foreground">（あなた）</span>}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {m.pending

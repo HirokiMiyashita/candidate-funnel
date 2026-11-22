@@ -101,8 +101,8 @@ export function LineAutoReplyEditor({
   );
 
   return (
-    <div className="-m-6 flex min-h-[calc(100svh-3.5rem)] flex-col">
-      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b bg-background/95 px-6 py-3 backdrop-blur">
+    <div className="-m-4 flex min-h-[calc(100svh-3.5rem)] flex-col md:-m-6">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-6">
         <h1 className="mr-auto text-lg font-bold">LINE の自動返信</h1>
         {showErrors && hasErrors ? (
           <span role="alert" className="text-sm text-destructive">
@@ -137,7 +137,7 @@ export function LineAutoReplyEditor({
       </div>
 
       <div className="grid flex-1 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="flex flex-col gap-8 p-6">
+        <div className="flex min-w-0 flex-col gap-8 p-4 md:p-6">
           <SetupNotice configured={configured} />
 
           {GROUPS.map((group) => (
@@ -162,8 +162,9 @@ export function LineAutoReplyEditor({
           ))}
         </div>
 
-        <div className="border-l bg-muted/40">
-          <div className="sticky top-[3.6rem] h-[calc(100svh-7.1rem)] p-4">
+        {/* 狭い画面では編集欄の下に置く（高さは画面の 7 割） */}
+        <div className="border-t bg-muted/40 xl:border-t-0 xl:border-l">
+          <div className="h-[70svh] p-4 xl:sticky xl:top-[3.6rem] xl:h-[calc(100svh-7.1rem)]">
             <Simulator templates={draftForSimulator} />
           </div>
         </div>

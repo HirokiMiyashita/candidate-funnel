@@ -21,7 +21,7 @@ export function SourceFilter({
       aria-label="流入元で絞り込み"
       value={value ?? ""}
       onChange={(e) => router.push(hrefFor[e.target.value] ?? hrefFor[""], { scroll: false })}
-      className="h-8 w-auto max-w-80 rounded-full text-sm"
+      className="h-8 w-auto max-w-full rounded-full text-sm sm:max-w-80"
     >
       <option value="">流入元: すべて</option>
       {options.map((o) => (

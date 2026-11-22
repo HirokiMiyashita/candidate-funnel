@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { adminPath } from "@/lib/admin-path";
 import { getAdminSession } from "@/server/admin-auth";
 import { SubmitButton } from "@/components/submit-button";
+import { MobileNav, NavLinks, type NavItem } from "./admin-nav";
 import { signOut } from "./actions";
 
-// TODO: サイドバー等のナビゲーションを本実装（仮の骨組み）
+const APP_TITLE = "candidate-funnel";
+
 export default async function DashboardLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -29,46 +31,37 @@ export default async function DashboardLayout({
     );
   }
 
+  const homeHref = adminPath("/dashboard");
+  const navItems: NavItem[] = [
+    { href: homeHref, label: "応募一覧" },
+    { href: adminPath("/dashboard/candidates"), label: "登録者一覧" },
+    { href: adminPath("/dashboard/analytics"), label: "流入分析" },
+    { href: adminPath("/dashboard/lp"), label: "LP の内容" },
+    { href: adminPath("/dashboard/line"), label: "LINE の自動返信" },
+    { href: adminPath("/dashboard/statuses"), label: "ステータスの編集" },
+    { href: adminPath("/dashboard/members"), label: "メンバー" },
+  ];
+
   return (
     <div className="flex min-h-svh">
+      {/* PC: 左のサイドバー（スマホ・タブレットはヘッダーのメニューボタンから開く） */}
       <aside className="hidden w-60 shrink-0 border-r bg-sidebar p-4 md:block">
-        <Link href={adminPath("/dashboard")} className="mb-6 block font-semibold">
-          candidate-funnel
+        <Link href={homeHref} className="mb-6 block font-semibold">
+          {APP_TITLE}
         </Link>
-        <nav className="flex flex-col gap-1 text-sm">
-          <Link href={adminPath("/dashboard")} className="rounded-md px-2 py-1.5 hover:bg-sidebar-accent">
-            応募一覧
-          </Link>
-          <Link href={adminPath("/dashboard/candidates")} className="rounded-md px-2 py-1.5 hover:bg-sidebar-accent">
-            登録者一覧
-          </Link>
-          <Link href={adminPath("/dashboard/analytics")} className="rounded-md px-2 py-1.5 hover:bg-sidebar-accent">
-            流入分析
-          </Link>
-          <Link href={adminPath("/dashboard/lp")} className="rounded-md px-2 py-1.5 hover:bg-sidebar-accent">
-            LP の内容
-          </Link>
-          <Link href={adminPath("/dashboard/line")} className="rounded-md px-2 py-1.5 hover:bg-sidebar-accent">
-            LINE の自動返信
-          </Link>
-          <Link href={adminPath("/dashboard/statuses")} className="rounded-md px-2 py-1.5 hover:bg-sidebar-accent">
-            ステータスの編集
-          </Link>
-          <Link href={adminPath("/dashboard/members")} className="rounded-md px-2 py-1.5 hover:bg-sidebar-accent">
-            メンバー
-          </Link>
-        </nav>
+        <NavLinks items={navItems} />
       </aside>
-      <div className="flex flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b px-4">
-          <span className="text-sm text-muted-foreground">{user.email}</span>
-          <form action={signOut}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center gap-3 border-b px-4">
+          <MobileNav items={navItems} title={APP_TITLE} homeHref={homeHref} />
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{user.email}</span>
+          <form action={signOut} className="shrink-0">
             <SubmitButton variant="outline" size="sm" pendingText="ログアウト中...">
               ログアウト
             </SubmitButton>
           </form>
         </header>
-        <main className="flex-1 p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ import { api } from "@/lib/orpc/server";
 import { prefectureName } from "@/lib/prefectures";
 import { statusColorClass } from "@/lib/status-colors";
 import { cn } from "@/lib/utils";
-import { ClickableRow } from "../clickable-row";
+import { ClickableCard, ClickableRow } from "../clickable-row";
 import { CandidatePanel } from "./candidate-panel";
 
 type Line = "linked" | "unlinked";
@@ -63,9 +63,9 @@ export default async function CandidatesPage({
           defaultValue={q}
           placeholder="名前・電話番号で検索"
           aria-label="名前・電話番号で検索"
-          className="w-64"
+          className="w-full sm:w-64"
         />
-        <NativeSelect name="line" defaultValue={line ?? ""} aria-label="LINE 連携" className="w-40">
+        <NativeSelect name="line" defaultValue={line ?? ""} aria-label="LINE 連携" className="w-auto flex-1 sm:w-40 sm:flex-none">
           <option value="">LINE: すべて</option>
           <option value="linked">LINE 連携済み</option>
           <option value="unlinked">LINE 未連携</option>
@@ -86,7 +86,57 @@ export default async function CandidatesPage({
           {q || line ? "条件に合う登録者はいません。" : "まだ登録者はいません。"}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
+        <>
+        {/* スマホ・タブレット: カード */}
+        <ul className="flex flex-col divide-y rounded-xl border lg:hidden">
+          {candidates.map((c) => {
+            const latestStatus = c.latestApplication ? statusById.get(c.latestApplication.statusId) : undefined;
+            return (
+              <ClickableCard key={c.id} href={hrefFor(c.id)} selected={detail?.id === c.id}>
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                  <span className="font-medium">{c.fullName}</span>
+                  {c.birthDate && <span className="text-muted-foreground">{ageFromBirthDate(c.birthDate)} 歳</span>}
+                  {c.prefectureCode && <span className="text-muted-foreground">{prefectureName(c.prefectureCode)}</span>}
+                  {c.lineLinked && (
+                    <span className="rounded-full bg-[#06c755] px-2 py-0.5 text-xs font-medium text-white">LINE 連携済み</span>
+                  )}
+                  {c.noteCount > 0 && (
+                    <span className="rounded-full border px-1.5 py-0.5 text-xs text-muted-foreground">メモ {c.noteCount}</span>
+                  )}
+                </p>
+                <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1">
+                  <dt className="text-muted-foreground">電話番号</dt>
+                  <dd>
+                    <a href={`tel:${c.phone}`} className="underline underline-offset-4">
+                      {c.phone}
+                    </a>
+                  </dd>
+                  <dt className="text-muted-foreground">最新の応募</dt>
+                  <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {c.latestApplication ? (
+                      <>
+                        {formatJstDateTime(c.latestApplication.createdAt)}
+                        {latestStatus && (
+                          <span className={cn("rounded-full border px-2 py-0.5 text-xs", statusColorClass(latestStatus.color).badge)}>
+                            {latestStatus.name}
+                          </span>
+                        )}
+                        <span className="text-muted-foreground">（全 {c.applicationCount} 件）</span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </dd>
+                  <dt className="text-muted-foreground">流入元</dt>
+                  <dd className="min-w-0 break-words text-muted-foreground">{c.firstCampaign ?? "—"}</dd>
+                </dl>
+              </ClickableCard>
+            );
+          })}
+        </ul>
+
+        {/* PC: 表 */}
+        <div className="hidden overflow-x-auto rounded-xl border lg:block">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left">
               <tr>
@@ -156,6 +206,7 @@ export default async function CandidatesPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {detail && <CandidatePanel detail={detail} statuses={statuses} closeHref={listHref} />}

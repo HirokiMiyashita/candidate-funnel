@@ -56,12 +56,12 @@ export default async function AnalyticsPage({
         </nav>
       </div>
 
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         {summary.map((s) => (
-          <div key={s.label} className="rounded-xl border p-4">
+          <div key={s.label} className="rounded-xl border p-3 last:col-span-2 sm:p-4 lg:last:col-span-1">
             <dt className="text-sm text-muted-foreground">{s.label}</dt>
-            <dd className="mt-1 flex items-baseline gap-2">
-              <span className="text-3xl font-bold tabular-nums">{s.value.toLocaleString()}</span>
+            <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <span className="text-2xl font-bold tabular-nums sm:text-3xl">{s.value.toLocaleString()}</span>
               {s.sub && <span className="text-sm text-muted-foreground tabular-nums">訪問者の {s.sub}</span>}
             </dd>
           </div>
@@ -79,7 +79,7 @@ export default async function AnalyticsPage({
         ) : (
           <div className="overflow-x-auto rounded-xl border">
             <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-left">
+              <thead className="bg-muted/50 text-left whitespace-nowrap">
                 <tr>
                   <th className="px-3 py-2 font-medium">流入元</th>
                   <th className="px-3 py-2 font-medium">媒体</th>
@@ -121,7 +121,7 @@ export default async function AnalyticsPage({
         ) : (
           <div className="overflow-x-auto rounded-xl border">
             <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-left">
+              <thead className="bg-muted/50 text-left whitespace-nowrap">
                 <tr>
                   <th className="px-3 py-2 font-medium">ボタン</th>
                   <th className="px-3 py-2 font-medium">場所</th>
@@ -132,8 +132,8 @@ export default async function AnalyticsPage({
               <tbody>
                 {breakdown.map((b) => (
                   <tr key={`${b.eventType}|${b.placement}|${b.device}`} className="border-t">
-                    <td className="px-3 py-2">{b.eventType === "line_click" ? "LINE" : "電話"}</td>
-                    <td className="px-3 py-2">{PLACEMENT_LABEL[b.placement] ?? b.placement}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{b.eventType === "line_click" ? "LINE" : "電話"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{PLACEMENT_LABEL[b.placement] ?? b.placement}</td>
                     <td className="px-3 py-2">{DEVICE_LABEL[b.device] ?? b.device}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{b.clickers}</td>
                   </tr>

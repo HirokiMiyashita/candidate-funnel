@@ -118,7 +118,7 @@ function StatusRow({
 
   return (
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-      <div className="flex flex-1 items-center gap-3">
+      <div className="flex flex-1 flex-wrap items-center gap-3">
         <ColorPicker value={status.color as StatusColor} onChange={onColor} disabled={busy} />
         <Input
           aria-label="ステータス名"
@@ -130,12 +130,12 @@ function StatusRow({
             if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
             if (e.key === "Escape") setName(status.name);
           }}
-          className="max-w-48"
+          className="w-auto min-w-0 flex-1 sm:max-w-48"
         />
         <span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">{status.usage} 件</span>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {status.isDefault ? (
           <span className="rounded-full border px-2.5 py-1 text-xs whitespace-nowrap text-muted-foreground">
             新しい応募の初期値

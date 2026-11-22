@@ -7,7 +7,7 @@ import { statusColorClass } from "@/lib/status-colors";
 import { cn } from "@/lib/utils";
 import { ORPCError } from "@orpc/server";
 import { ApplicationPanel } from "./application-panel";
-import { ClickableRow } from "./clickable-row";
+import { ClickableCard, ClickableRow } from "./clickable-row";
 import { SourceFilter } from "./source-filter";
 import { StatusSelect } from "./status-select";
 
@@ -84,7 +84,78 @@ export default async function ApplicantsPage({
           {current || currentSource ? "条件に合う応募はありません。" : "まだ応募はありません。"}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
+        <>
+        {/* スマホ・タブレット: カード */}
+        <ul className="flex flex-col divide-y rounded-xl border lg:hidden">
+          {applications.map((a) => (
+            <ClickableCard key={a.id} href={hrefFor(a.id)} selected={detail?.id === a.id}>
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <span className="font-medium">{a.candidate.fullName}</span>
+                    {a.candidate.applicationCount > 1 && (
+                      <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                        応募 {a.candidate.applicationCount} 件
+                      </span>
+                    )}
+                    {a.candidate.noteCount > 0 && (
+                      <span className="rounded-full border px-1.5 py-0.5 text-xs text-muted-foreground">
+                        メモ {a.candidate.noteCount}
+                      </span>
+                    )}
+                  </p>
+                  {a.input.fullName !== a.candidate.fullName && (
+                    <p className="text-xs text-muted-foreground">この応募での入力: {a.input.fullName}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {formatJstDateTime(a.createdAt)} の応募{a.channel === "line" && "（LINE）"}
+                  </p>
+                </div>
+                <StatusSelect
+                  key={`${a.id}:${a.statusId}`}
+                  applicationId={a.id}
+                  personName={a.candidate.fullName}
+                  statusId={a.statusId}
+                  options={options}
+                />
+              </div>
+              <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1">
+                <dt className="text-muted-foreground">電話番号</dt>
+                <dd>
+                  <a href={`tel:${a.candidate.phone}`} className="underline underline-offset-4">
+                    {a.candidate.phone}
+                  </a>
+                  {a.candidate.prefectureCode && (
+                    <span className="ml-2 text-muted-foreground">{prefectureName(a.candidate.prefectureCode)}</span>
+                  )}
+                </dd>
+                <dt className="text-muted-foreground">第1希望</dt>
+                <dd>{formatJstDateTime(a.interviewAt1)}</dd>
+                <dt className="text-muted-foreground">第2希望</dt>
+                <dd>{formatJstDateTime(a.interviewAt2)}</dd>
+                <dt className="text-muted-foreground">流入元</dt>
+                <dd className="min-w-0 break-words text-muted-foreground">
+                  {[a.utmSource, a.utmMedium, a.utmCampaign].filter(Boolean).join(" / ") || "—"}
+                  {a.previousOtherCampaigns.length > 0 && (
+                    <span className="mt-1 block w-fit rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">
+                      別の広告から再応募
+                    </span>
+                  )}
+                </dd>
+              </dl>
+              {(a.lineClickedAt || a.telClickedAt || a.candidate.lineLinked) && (
+                <ContactClicks
+                  lineClickedAt={a.lineClickedAt}
+                  telClickedAt={a.telClickedAt}
+                  lineLinked={a.candidate.lineLinked}
+                />
+              )}
+            </ClickableCard>
+          ))}
+        </ul>
+
+        {/* PC: 表 */}
+        <div className="hidden overflow-x-auto rounded-xl border lg:block">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left">
               <tr>
@@ -171,6 +242,7 @@ export default async function ApplicantsPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {detail && (
@@ -222,7 +294,7 @@ function ContactClicks({
 }) {
   if (!lineClickedAt && !telClickedAt && !lineLinked) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className="flex gap-1.5">
+    <span className="flex flex-wrap gap-1.5">
       {lineLinked && (
         <span title="LINE で本人確認済み" className="rounded-full bg-[#06c755] px-2 py-0.5 text-xs font-medium text-white">
           LINE 連携済み

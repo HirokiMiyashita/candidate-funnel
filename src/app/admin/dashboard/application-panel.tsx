@@ -35,14 +35,14 @@ export function ApplicationPanel({
       aria-label={`${c.fullName} さんの詳細`}
       className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l bg-background shadow-xl"
     >
-      <header className="flex items-start gap-3 border-b px-5 py-4">
+      <header className="flex items-start gap-3 border-b px-4 py-4 sm:px-5">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-semibold">{c.fullName}</h2>
-          <p className="text-sm text-muted-foreground">
-            {formatJstDateTime(d.createdAt)} の応募{d.channel === "line" && "（LINE）"}
+          <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+            <span>{formatJstDateTime(d.createdAt)} の応募{d.channel === "line" && "（LINE）"}</span>
             <Link
               href={`${adminPath("/dashboard/candidates")}?candidate=${c.id}`}
-              className="ml-2 underline underline-offset-4 hover:text-foreground"
+              className="underline underline-offset-4 hover:text-foreground"
             >
               登録者一覧で見る
             </Link>
@@ -51,7 +51,7 @@ export function ApplicationPanel({
         <PanelClose href={closeHref} />
       </header>
 
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
+      <div className="flex flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
         <section className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">ステータス</span>
           {/* key: 別の応募に切り替えたとき・一覧側で変更したときに作り直す */}
@@ -176,7 +176,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[6rem_1fr] gap-2 text-sm">
+    <div className="grid grid-cols-[5rem_1fr] gap-2 text-sm sm:grid-cols-[6rem_1fr]">
       <span className="text-muted-foreground">{label}</span>
       <span className="min-w-0 break-words">{children}</span>
     </div>

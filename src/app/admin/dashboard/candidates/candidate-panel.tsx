@@ -28,7 +28,7 @@ export function CandidatePanel({
       aria-label={`${c.fullName} さんの詳細`}
       className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l bg-background shadow-xl"
     >
-      <header className="flex items-start gap-3 border-b px-5 py-4">
+      <header className="flex items-start gap-3 border-b px-4 py-4 sm:px-5">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-semibold">{c.fullName}</h2>
           <p className="text-sm text-muted-foreground">{formatJstDateTime(c.createdAt)} に登録</p>
@@ -36,7 +36,7 @@ export function CandidatePanel({
         <PanelClose href={closeHref} />
       </header>
 
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
+      <div className="flex flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
         <Section title="その人の情報">
           <Info label="電話番号">
             <a href={`tel:${c.phone}`} className="font-medium underline-offset-4 hover:underline">
@@ -124,7 +124,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[6rem_1fr] gap-2 text-sm">
+    <div className="grid grid-cols-[5rem_1fr] gap-2 text-sm sm:grid-cols-[6rem_1fr]">
       <span className="text-muted-foreground">{label}</span>
       <span className="min-w-0 break-words">{children}</span>
     </div>

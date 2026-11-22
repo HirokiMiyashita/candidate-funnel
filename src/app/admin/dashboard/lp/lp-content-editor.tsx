@@ -411,9 +411,9 @@ export function LpContentEditor({ initial, previewUrl }: { initial: LpContent; p
   const hasErrors = Object.keys(errors).length > 0;
 
   return (
-    <div className="-m-6 flex min-h-[calc(100svh-3.5rem)] flex-col">
+    <div className="-m-4 flex min-h-[calc(100svh-3.5rem)] flex-col md:-m-6">
       {/* 上部バー */}
-      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b bg-background/95 px-6 py-3 backdrop-blur">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur md:px-6">
         <h1 className="mr-auto text-lg font-bold">LP の内容</h1>
         <StatusText
           isDirty={isDirty}
@@ -440,9 +440,11 @@ export function LpContentEditor({ initial, previewUrl }: { initial: LpContent; p
 
       <div className="grid flex-1 lg:grid-cols-[minmax(22rem,30rem)_1fr]">
         {/* 編集欄 */}
-        <div className={cn("flex flex-col gap-3 p-6", showPreviewOnMobile && "hidden lg:flex")}>
+        <div className={cn("flex flex-col gap-3 p-4 md:p-6", showPreviewOnMobile && "hidden lg:flex")}>
           <p className="text-sm text-muted-foreground">
-            右のプレビューで直したい場所をクリックすると、その編集欄が開きます。
+            <span className="lg:hidden">「プレビュー」で</span>
+            <span className="hidden lg:inline">右のプレビューで</span>
+            直したい場所をクリックすると、その編集欄が開きます。
           </p>
           {SECTIONS.map((section) => {
             const isOpen = open.has(section.key);
@@ -488,12 +490,12 @@ export function LpContentEditor({ initial, previewUrl }: { initial: LpContent; p
         {/* プレビュー */}
         <div
           className={cn(
-            "border-l bg-muted/40 lg:block",
+            "bg-muted/40 lg:block lg:border-l",
             showPreviewOnMobile ? "block" : "hidden",
           )}
         >
           <div className="sticky top-[3.6rem] flex h-[calc(100svh-7.1rem)] flex-col gap-3 p-4">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label="表示する端末" className="inline-flex rounded-lg border bg-background p-0.5">
                 {(["mobile", "desktop"] as const).map((d) => (
                   <button
