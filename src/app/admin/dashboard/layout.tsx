@@ -47,7 +47,7 @@ export default async function DashboardLayout({
   return (
     <div className="flex min-h-svh">
       {/* PC: 左のサイドバー（スマホ・タブレットはヘッダーのメニューボタンから開く） */}
-      <aside className="hidden w-60 shrink-0 border-r bg-sidebar p-4 md:block">
+      <aside className="hidden w-60 shrink-0 border-r bg-sidebar p-4 md:sticky md:top-0 md:block md:h-svh md:overflow-y-auto">
         <Link href={homeHref} className="mb-6 block font-semibold">
           {APP_TITLE}
         </Link>
