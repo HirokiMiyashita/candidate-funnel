@@ -3,35 +3,19 @@
 import { useEffect, useState } from "react";
 
 /**
- * スマホ用の画面下固定バー（LINE・電話）。
- * ファーストビューのボタンとフォームが画面外にあるときだけ表示する。
+ * スマホ用の画面下固定バー（LINE の友だち追加）。
+ * ファーストビューのボタンが画面外にあるときだけ表示する。
  */
-export function MobileEntryBar({
-  lineUrl,
-  lineLabel,
-  telHref,
-}: {
-  lineUrl: string;
-  lineLabel: string;
-  telHref: string;
-}) {
+export function MobileEntryBar({ lineUrl, lineLabel }: { lineUrl: string; lineLabel: string }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const targets = ["hero-cta", "entry"]
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    const inView = new Map<Element, boolean>();
-
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => inView.set(entry.target, entry.isIntersecting));
-      setVisible(![...inView.values()].some(Boolean));
-    });
-    targets.forEach((el) => observer.observe(el));
+    const target = document.getElementById("hero-cta");
+    if (!target) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(!entry.isIntersecting));
+    observer.observe(target);
     return () => observer.disconnect();
   }, []);
-
-  const tabIndex = visible ? 0 : -1;
 
   return (
     <div
@@ -39,29 +23,17 @@ export function MobileEntryBar({
         visible ? "translate-y-0" : "pointer-events-none translate-y-full"
       }`}
     >
-      <div className="grid grid-cols-[1fr_auto] gap-2">
-        <a
-          href={lineUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-track="line_click"
-          data-track-placement="sticky_bar"
-          tabIndex={tabIndex}
-          className="flex h-12 items-center justify-center rounded-full bg-line text-base font-bold text-white focus-visible:ring-[3px] focus-visible:ring-line/40 focus-visible:outline-none"
-        >
-          {lineLabel}
-        </a>
-        <a
-          href={telHref}
-          data-track="tel_click"
-          data-track-placement="sticky_bar"
-          tabIndex={tabIndex}
-          aria-label="電話で相談する"
-          className="flex h-12 items-center justify-center rounded-full border-2 border-ink px-5 text-base font-bold text-ink focus-visible:ring-[3px] focus-visible:ring-brand/40 focus-visible:outline-none"
-        >
-          電話
-        </a>
-      </div>
+      <a
+        href={lineUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-track="line_click"
+        data-track-placement="sticky_bar"
+        tabIndex={visible ? 0 : -1}
+        className="flex h-12 items-center justify-center rounded-full bg-line text-base font-bold text-white focus-visible:ring-[3px] focus-visible:ring-line/40 focus-visible:outline-none"
+      >
+        {lineLabel}
+      </a>
     </div>
   );
 }

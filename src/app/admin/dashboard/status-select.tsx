@@ -9,14 +9,14 @@ import { cn } from "@/lib/utils";
 
 type Option = { id: string; name: string; color: string };
 
-/** 応募一覧の表の中でステータスを直接変更する */
+/** 一覧・パネルの中で、登録者（人）のステータスを直接変更する */
 export function StatusSelect({
-  applicationId,
+  candidateId,
   personName,
   statusId,
   options,
 }: {
-  applicationId: string;
+  candidateId: string;
   personName: string;
   statusId: string;
   options: Option[];
@@ -25,7 +25,7 @@ export function StatusSelect({
   const [value, setValue] = useState(statusId);
 
   const mutation = useMutation(
-    orpc.applications.updateStatus.mutationOptions({
+    orpc.candidates.updateStatus.mutationOptions({
       // 絞り込みの件数を更新する
       onSuccess: () => router.refresh(),
       // 失敗したら元に戻す
@@ -44,7 +44,7 @@ export function StatusSelect({
         disabled={mutation.isPending}
         onChange={(e) => {
           setValue(e.target.value);
-          mutation.mutate({ id: applicationId, statusId: e.target.value });
+          mutation.mutate({ id: candidateId, statusId: e.target.value });
         }}
         className={cn(
           "h-8 cursor-pointer rounded-full border px-3 pr-7 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",

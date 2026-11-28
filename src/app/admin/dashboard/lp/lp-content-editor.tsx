@@ -17,10 +17,9 @@ import { cn } from "@/lib/utils";
 const SECTIONS: { key: LpSectionKey; title: string; description: string }[] = [
   { key: "basic", title: "サービス名・運営会社", description: "ページ左上と一番下に表示されます" },
   { key: "hero", title: "ファーストビュー", description: "最初に表示される見出しと説明" },
-  { key: "contact", title: "LINE・電話ボタン", description: "問い合わせ先とボタンの文言" },
+  { key: "contact", title: "LINE ボタン", description: "友だち追加の URL とボタンの文言" },
   { key: "forYou", title: "こんな方へ", description: "対象となる方の例" },
   { key: "steps", title: "ご相談の流れ", description: "番号付きの手順" },
-  { key: "entry", title: "フォーム欄", description: "入力フォームの見出しと説明" },
   { key: "faq", title: "よくある質問", description: "質問と回答" },
 ];
 
@@ -34,7 +33,6 @@ function cleanContent(c: LpContent): LpContent {
     ...c,
     hero: { ...c.hero, title: lines(c.hero.title), notes: lines(c.hero.notes) },
     forYou: { ...c.forYou, items: lines(c.forYou.items) },
-    entry: { ...c.entry, points: lines(c.entry.points) },
   };
 }
 
@@ -208,20 +206,6 @@ export function LpContentEditor({ initial, previewUrl }: { initial: LpContent; p
               onChange={(notes) => patch("hero", { notes })}
               error={errorFor("hero.notes")}
             />
-            <TextField
-              label="フォームへのリンク"
-              value={form.hero.formLink}
-              max={L.formLink}
-              onChange={(v) => patch("hero", { formLink: v })}
-              error={errorFor("hero.formLink")}
-            />
-            <TextField
-              label="フォームへのリンク（入力済みの方に表示）"
-              value={form.hero.formLinkEdit}
-              max={L.formLink}
-              onChange={(v) => patch("hero", { formLinkEdit: v })}
-              error={errorFor("hero.formLinkEdit")}
-            />
           </>
         );
       case "contact":
@@ -252,26 +236,11 @@ export function LpContentEditor({ initial, previewUrl }: { initial: LpContent; p
               error={errorFor("contact.lineLabel")}
             />
             <TextField
-              label="電話番号"
-              hint="ハイフンありでも、なしでも構いません。スマホではタップで電話がかかります"
-              value={form.contact.phoneNumber}
-              onChange={(v) => patch("contact", { phoneNumber: v })}
-              error={errorFor("contact.phoneNumber")}
-              inputMode="tel"
-            />
-            <TextField
-              label="電話ボタンの文言（スマホのみ。PC では番号を表示）"
-              value={form.contact.phoneLabel}
-              max={L.phoneLabel}
-              onChange={(v) => patch("contact", { phoneLabel: v })}
-              error={errorFor("contact.phoneLabel")}
-            />
-            <TextField
-              label="受付時間"
-              value={form.contact.phoneHours}
-              max={L.phoneHours}
-              onChange={(v) => patch("contact", { phoneHours: v })}
-              error={errorFor("contact.phoneHours")}
+              label="ボタンの下の補足（空なら表示しない）"
+              value={form.contact.lineNote}
+              max={L.lineNote}
+              onChange={(v) => patch("contact", { lineNote: v })}
+              error={errorFor("contact.lineNote")}
             />
           </>
         );
@@ -333,35 +302,6 @@ export function LpContentEditor({ initial, previewUrl }: { initial: LpContent; p
                   />
                 </>
               )}
-            />
-          </>
-        );
-      case "entry":
-        return (
-          <>
-            <TextField
-              label="見出し"
-              value={form.entry.title}
-              max={L.sectionTitle}
-              onChange={(v) => patch("entry", { title: v })}
-              error={errorFor("entry.title")}
-            />
-            <TextField
-              label="説明"
-              multiline
-              value={form.entry.body}
-              max={L.entryBody}
-              onChange={(v) => patch("entry", { body: v })}
-              error={errorFor("entry.body")}
-            />
-            <StringListField
-              label="チェック項目（PC のみ表示）"
-              items={form.entry.points}
-              maxItems={L.entryPoints}
-              maxLength={L.entryPoint}
-              addLabel="項目を追加"
-              onChange={(points) => patch("entry", { points })}
-              error={errorFor("entry.points")}
             />
           </>
         );

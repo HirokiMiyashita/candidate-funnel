@@ -1,30 +1,33 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { campaignKey, formatCampaign, parseCampaignKey } from "@/lib/entry/campaign";
+import { parseSavedAnswers } from "@/lib/entry-form/submission";
 import { authedProcedure } from "../base";
+
+type Channel = "lp_form" | "line" | "line_form";
 
 type CandidateRow = {
   id: string;
-  full_name: string;
-  phone: string;
+  full_name: string | null;
+  line_display_name: string | null;
+  phone: string | null;
   birth_date: string | null;
   prefecture_code: number | null;
   line_user_id: string | null;
+  status_id: string;
 };
 
 type ApplicationListRow = {
   id: string;
-  channel: "lp_form" | "line";
-  full_name: string;
-  phone: string;
-  prefecture_code: number;
-  interview_at_1: string;
-  interview_at_2: string;
+  channel: Channel;
+  full_name: string | null;
+  phone: string | null;
+  prefecture_code: number | null;
+  interview_at_1: string | null;
+  interview_at_2: string | null;
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
-  status_id: string;
-  status_updated_at: string | null;
   created_at: string;
   candidate: CandidateRow;
 };
@@ -40,42 +43,45 @@ type SiblingRow = {
 
 type DetailRow = {
   id: string;
-  channel: "lp_form" | "line";
-  full_name: string;
-  birth_date: string;
-  phone: string;
-  prefecture_code: number;
-  interview_at_1: string;
-  interview_at_2: string;
+  channel: Channel;
+  full_name: string | null;
+  birth_date: string | null;
+  phone: string | null;
+  prefecture_code: number | null;
+  interview_at_1: string | null;
+  interview_at_2: string | null;
+  answers: unknown;
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
   utm_content: string | null;
   referrer: string | null;
   landing_url: string | null;
-  status_id: string;
-  status_updated_at: string | null;
   created_at: string;
   candidate: {
     id: string;
-    full_name: string;
+    full_name: string | null;
+    line_display_name: string | null;
     birth_date: string | null;
-    phone: string;
+    phone: string | null;
     prefecture_code: number | null;
     line_user_id: string | null;
     line_linked_at: string | null;
+    status_id: string;
     created_at: string;
   };
 };
 
 const LIST_LIMIT = 200;
 
-/** 管理画面向け: 応募の参照・更新（メンバーのみ。RLS でも制限） */
+/**
+ * 管理画面向け: 応募（フォームの回答・以前の LP のフォーム）の参照（メンバーのみ。RLS でも制限）。
+ * ステータスは登録者（人）ごとに持つため、ここでは登録者のステータスを返す
+ */
 export const applicationsRouter = {
   list: authedProcedure
     .input(
       z.object({
-        statusId: z.uuid().optional(),
         /** 流入元（campaignKey 形式 "source|medium|campaign"。"||" は広告なし） */
         campaign: z.string().max(800).optional(),
       }),
@@ -85,13 +91,11 @@ export const applicationsRouter = {
         .from("applications")
         .select(
           `id, channel, full_name, phone, prefecture_code, interview_at_1, interview_at_2,
-           utm_source, utm_medium, utm_campaign, status_id, status_updated_at, created_at,
-           candidate:candidates!inner (id, full_name, phone, birth_date, prefecture_code, line_user_id)`,
+           utm_source, utm_medium, utm_campaign, created_at,
+           candidate:candidates!inner (id, full_name, line_display_name, phone, birth_date, prefecture_code, line_user_id, status_id)`,
         )
         .order("created_at", { ascending: false })
         .limit(LIST_LIMIT);
-
-      if (input.statusId) query = query.eq("status_id", input.statusId);
 
       const campaign = parseCampaignKey(input.campaign);
       if (campaign) {
@@ -170,14 +174,14 @@ export const applicationsRouter = {
         utmSource: r.utm_source,
         utmMedium: r.utm_medium,
         utmCampaign: r.utm_campaign,
-        statusId: r.status_id,
-        statusUpdatedAt: r.status_updated_at,
         lineClickedAt: clicks.get(r.id)?.line ?? null,
         telClickedAt: clicks.get(r.id)?.tel ?? null,
         /** 転職希望者その人の情報 */
         candidate: {
           id: r.candidate.id,
           fullName: r.candidate.full_name,
+          lineDisplayName: r.candidate.line_display_name,
+          statusId: r.candidate.status_id,
           phone: r.candidate.phone,
           prefectureCode: r.candidate.prefecture_code,
           lineLinked: r.candidate.line_user_id !== null,
@@ -221,10 +225,9 @@ export const applicationsRouter = {
     const { data, error } = await context.supabase
       .from("applications")
       .select(
-        `id, channel, full_name, birth_date, phone, prefecture_code, interview_at_1, interview_at_2,
-         utm_source, utm_medium, utm_campaign, utm_content, referrer, landing_url,
-         status_id, status_updated_at, created_at,
-         candidate:candidates!inner (id, full_name, birth_date, phone, prefecture_code, line_user_id, line_linked_at, created_at)`,
+        `id, channel, full_name, birth_date, phone, prefecture_code, interview_at_1, interview_at_2, answers,
+         utm_source, utm_medium, utm_campaign, utm_content, referrer, landing_url, created_at,
+         candidate:candidates!inner (id, full_name, line_display_name, birth_date, phone, prefecture_code, line_user_id, line_linked_at, status_id, created_at)`,
       )
       .eq("id", input.id)
       .maybeSingle();
@@ -240,7 +243,7 @@ export const applicationsRouter = {
     const [siblingRes, noteRes, memberRes, clickRes] = await Promise.all([
       context.supabase
         .from("applications")
-        .select("id, channel, created_at, utm_source, utm_medium, utm_campaign, status_id")
+        .select("id, channel, created_at, utm_source, utm_medium, utm_campaign")
         .eq("candidate_id", candidateId)
         .order("created_at", { ascending: false }),
       context.supabase
@@ -264,8 +267,7 @@ export const applicationsRouter = {
       createdAt: app.created_at,
       interviewAt1: app.interview_at_1,
       interviewAt2: app.interview_at_2,
-      statusId: app.status_id,
-      statusUpdatedAt: app.status_updated_at,
+      answers: parseSavedAnswers(app.answers),
       attribution: {
         utmSource: app.utm_source,
         utmMedium: app.utm_medium,
@@ -285,6 +287,8 @@ export const applicationsRouter = {
       candidate: {
         id: app.candidate.id,
         fullName: app.candidate.full_name,
+        lineDisplayName: app.candidate.line_display_name,
+        statusId: app.candidate.status_id,
         birthDate: app.candidate.birth_date,
         phone: app.candidate.phone,
         prefectureCode: app.candidate.prefecture_code,
@@ -295,18 +299,16 @@ export const applicationsRouter = {
       },
       siblings: ((siblingRes.data ?? []) as {
         id: string;
-        channel: "lp_form" | "line";
+        channel: Channel;
         created_at: string;
         utm_source: string | null;
         utm_medium: string | null;
         utm_campaign: string | null;
-        status_id: string;
       }[]).map((s) => ({
         id: s.id,
         channel: s.channel,
         createdAt: s.created_at,
         campaign: formatCampaign({ utmSource: s.utm_source, utmMedium: s.utm_medium, utmCampaign: s.utm_campaign }),
-        statusId: s.status_id,
       })),
       notes: ((noteRes.data ?? []) as {
         id: string;
@@ -324,27 +326,4 @@ export const applicationsRouter = {
       })),
     };
   }),
-
-  /** ステータスの変更（変更日時・変更者も記録） */
-  updateStatus: authedProcedure
-    .input(z.object({ id: z.uuid(), statusId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      const { data, error } = await context.supabase
-        .from("applications")
-        .update({
-          status_id: input.statusId,
-          status_updated_at: new Date().toISOString(),
-          status_updated_by: context.user.id,
-        })
-        .eq("id", input.id)
-        .select("id, status_id, status_updated_at")
-        .maybeSingle<{ id: string; status_id: string; status_updated_at: string }>();
-
-      if (error) {
-        console.error(error);
-        throw new ORPCError("INTERNAL_SERVER_ERROR");
-      }
-      if (!data) throw new ORPCError("NOT_FOUND");
-      return { id: data.id, statusId: data.status_id, statusUpdatedAt: data.status_updated_at };
-    }),
 };

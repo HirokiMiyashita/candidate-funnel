@@ -35,22 +35,25 @@ npm run dev
 
 | テーブル | 内容 |
 | --- | --- |
-| `candidates` | 転職希望者その人。氏名・生年月日・電話番号（重複不可・識別キー）・都道府県・LINE ユーザー ID |
-| `applications` | 応募・相談 1 回ずつ。どの人か・経路（LP フォーム / LINE）・面談の希望日時・ステータス・流入元・訪問者 ID・入力内容の控え |
-| `application_statuses` | 応募のステータスの種類（名前・色・並び順・初期値） |
-| `lp_settings` | LP の文言・問い合わせ先（1 行） |
-| `lp_events` | LP の計測（訪問・LINE / 電話ボタン押下・フォーム保存） |
+| `candidates` | 転職希望者その人（登録者）。LINE で友だち追加した時点で作られる。LINE ユーザー ID・LINE の表示名・氏名・生年月日・電話番号（重複不可）・都道府県・フォームの回答日時・ステータス・要対応 |
+| `applications` | フォームの回答（1 人 1 件。回答し直すと上書き）と、以前の LP のフォームからの応募。面談の希望日時・自由な質問の回答（`answers`）・流入元・入力内容の控え |
+| `application_statuses` | ステータスの種類（名前・色・並び順・初期値）。登録者に付ける |
+| `line_users` / `line_form_tokens` | LINE の人ごとの状態（フォーム未回答 / 回答済み）と、フォームのリンクのトークン（ハッシュ） |
+| `app_settings` | 管理画面で編集する設定（`entry_form`: フォームの項目 / `line_form_panel`: LINE で送るフォームのパネル） |
+| `lp_settings` | LP の文言・LINE ボタン（1 行） |
+| `lp_events` | LP の計測（訪問・LINE ボタン押下など） |
 | `admin_members` | 管理画面のメンバーと権限（オーナー / 管理者 / 一般） |
 
 ## 画面構成
 
 | 公開 URL | 認証 | 説明 |
 | --- | --- | --- |
-| `/` | 不要 | 一般ユーザー（転職希望者）向け LP（`src/app/(marketing)`）。管理画面への導線は置かない |
+| `/` | 不要 | 一般ユーザー（転職希望者）向け LP（`src/app/(marketing)`）。LINE の友だち追加ボタンだけを置く。管理画面への導線は置かない |
+| `/form?t=<トークン>` | 不要 | LINE から開くフォーム。トークンでどの LINE の人の回答かを判断する（トークンが無い・期限切れなら LINE への案内） |
 | `/<ADMIN_PATH_SEGMENT>/login` | 不要 | 管理画面ログイン。ログイン済みならダッシュボードへ |
 | `/<ADMIN_PATH_SEGMENT>/signup` | 不要 | 最初の 1 人の登録（2 人目以降は招待制の案内のみ） |
 | `/<ADMIN_PATH_SEGMENT>/set-password` | 必要 | 招待リンクから来た人のパスワード設定 |
-| `/<ADMIN_PATH_SEGMENT>/dashboard/**` | 必要 | 社内向けダッシュボード。未ログインならログインへ |
+| `/<ADMIN_PATH_SEGMENT>/dashboard/**` | 必要 | 社内向けダッシュボード（トップは登録者一覧）。未ログインならログインへ |
 | `/<ADMIN_PATH_SEGMENT>/auth/confirm` | — | 招待メールのリンクの戻り先 |
 | `/rpc/**` | プロシージャごと | oRPC エンドポイント |
 | `/admin/**` | — | 常に 404（内部パス） |
@@ -68,20 +71,22 @@ npm run dev
 
 認証が必要なパスは `src/lib/supabase/proxy.ts` の `PROTECTED_PREFIXES` で管理しています。
 
-## LP の応募フォーム
+## 導線（LP → LINE → フォーム）
 
-LP（`/`）で転職希望者が氏名・生年月日・電話番号・都道府県・面接候補日時（2 つ、30 分刻み）を入力して保存します。
+```
+LP（LINE の友だち追加ボタンだけ）
+  → 友だち追加 → 登録者を作る（フォーム未回答。LINE の表示名を保存）
+               → あいさつ＋フォームのパネル（Flex Message。リンクは人ごとのトークン付き）
+  → フォームに回答 → 登録者の情報を更新・回答を保存 → LINE でお礼（Push API）
+  → LINE でメッセージ → 登録者を「要対応」に → 未回答ならパネルをもう一度 / 回答済みなら受付の返信
+```
 
-- **データ**: 転職希望者その人は `public.candidates`（電話番号で 1 人を識別、LINE ユーザー ID もここ）、応募・相談 1 回ずつは `public.applications`（入力内容は応募時点の控え）。主キーは UUID
-- **保存のルール**（DB 関数 `public.submit_lp_entry()`）: 新規で同じ電話番号の人がいればその人の応募として追加し、その人の情報は上書きしない。再編集では応募の控えを更新し、応募が 1 件だけの人なら本人の訂正として人の情報も更新する。ただし前回と違う広告（utm_source / utm_medium / utm_campaign の組み合わせ）から来た場合は、上書きせず新しい応募にする（フォームには前回の入力内容を入れ、面談日時は選び直し）。応募一覧ではその応募に「別の広告から再応募」の印が付く（判定は `src/lib/entry/campaign.ts`）
-- **保存の流れ**: フォーム → oRPC `entry.save`（未ログイン可）→ サーバーでシークレットキーを使って保存。
-  `anon` は RLS でテーブルに一切アクセスできず、ログイン済み（管理画面）のみ参照・更新可
-- **再編集**: 初回保存時にランダムな再編集トークンを発行し、httpOnly Cookie（`cf_entry`、90 日）に保存。DB にはそのハッシュのみ保存。
-  再訪時は Cookie から自分の応募だけを復元し、「変更を保存する」で上書きします
-- **流入元**: 初回保存時に `utm_*`・`gclid`・`fbclid`・参照元・ランディング URL を記録（再保存では上書きしない）
-- **入力検証**: `src/lib/entry/schema.ts` をブラウザとサーバーで共用。電話番号はハイフンなしに正規化
-- **面接候補日時の範囲**: `src/lib/entry/constants.ts` の `INTERVIEW`（現在: 翌日〜60 日後、10:00〜18:30 開始）
-- **ボット対策**: 人間には見えないダミー項目（値が入っていたら保存しない）。本番では CAPTCHA（Cloudflare Turnstile 等）の追加を推奨
+- **フォーム**（`/form`）: 項目は管理画面の「フォームの内容」で編集する（`src/lib/entry-form/config.ts`）。氏名・生年月日・電話番号・都道府県・面談の希望日時はそれぞれ表示・必須・項目名を変えられ、自由な質問（記述・選択）も追加できる。入力チェックは `src/lib/entry-form/submission.ts` をブラウザとサーバーで共用
+- **保存のルール**（DB 関数 `public.submit_line_form()`）: リンクのトークンから LINE の人を特定して登録者の情報を更新する。応募は 1 人 1 件で、回答し直すと上書き。同じ電話番号の人が LINE 未連携で既にいる（以前の LP のフォームの人）場合は 1 人にまとめる（応募・メモも移す）。別の LINE の人の電話番号だった場合は人の情報には入れない
+- **リンクのトークン**: 送るたびに発行（`line_form_tokens`、30 日有効、何度でも開ける）。期限切れのリンクを開いた人には、LINE でメッセージを送れば新しいリンクが届くと案内する
+- **面談の希望日時の範囲**: `src/lib/entry/constants.ts` の `INTERVIEW`（現在: 翌日〜60 日後、10:00〜18:30 開始）
+- **ボット対策**: 人間には見えないダミー項目（値が入っていたら保存しない）
+- 以前の LP のフォーム（Cookie で再編集）と LINE のトークでの入力・電話番号の照合は廃止した（過去のデータは応募一覧に残る）
 
 ## 管理画面のメンバー（招待制）
 
@@ -96,24 +101,24 @@ LP（`/`）で転職希望者が氏名・生年月日・電話番号・都道府
 - **招待メール**: `supabase/templates/invite.html`（ローカルは `config.toml` の `[auth.email.template.invite]`）。**本番は Supabase ダッシュボードの Authentication → Emails → Invite user に同じ内容を必ず設定する**（標準の文面のままだとリンクが機能しない）。リンク先の `/auth/confirm` はボタンを押したときに確認する（メールのセキュリティ機能による自動アクセスで 1 回限りのリンクが使われないように）。また、送信元に独自 SMTP を設定すること（標準の送信は回数制限が厳しいため）
 - **本番の設定**: Supabase ダッシュボードで「Allow new users to sign up」だけをオフにすること。Email プロバイダー自体はオンのまま（オフにするとログインもできなくなる）。ローカルの `config.toml` では `[auth] enable_signup = false`、`[auth.email] enable_signup = true` が同じ意味
 
-## 応募のステータス
+## 登録者一覧・ステータス
 
-応募一覧（`/<ADMIN_PATH_SEGMENT>/dashboard`）の表の中で、各応募のステータス（電話済み・日程再調整など）を直接変更できます。上部のボタンでステータスごとに、右の選択欄で流入元（utm_source / utm_medium / utm_campaign の組み合わせ、または広告なし）ごとに絞り込めます（両方の組み合わせも可。URL の `?status=` / `?source=` で保持）。
+管理画面のトップ（`/<ADMIN_PATH_SEGMENT>/dashboard`）は登録者一覧です。1 人 1 行で、要対応の人が先頭に並びます（1 分ごとに自動で読み込み直す）。
 
-- **ステータスの種類**: 管理画面の「ステータスの編集」で追加・名前変更・色・並び順・削除・初期値の設定ができます（`public.application_statuses`）
-- **初期値**: 新しい応募には「初期値」のステータスが自動で付きます（DB のトリガー）
-- **削除の制限**: 応募で使われているステータスと初期値のステータスは削除できません
-- **変更履歴**: 最後に変更した日時と変更者を `applications.status_updated_at` / `status_updated_by` に記録
-- **詳細パネル**: 一覧の行をクリックすると右にパネルが開く（URL の `?application=<id>`、Esc で閉じる）。その人の情報・この応募の詳細・同じ人の他の応募・メモを表示
-- **登録者一覧**（`/<ADMIN_PATH_SEGMENT>/dashboard/candidates`）: 転職希望者 1 人ずつの一覧（`candidates`）。名前・電話番号で検索、LINE 連携で絞り込み。行をクリックで右パネル（その人の情報・応募の履歴・メモ）
+- **ステータス**: 登録者（人）ごとに付ける（`candidates.status_id`）。一覧の中で直接変更でき、上部のボタンでステータスごとに絞り込める。種類は「ステータスの編集」で追加・名前変更・色・並び順・削除・初期値の設定ができる（`public.application_statuses`）。新しい登録者には初期値が付く（DB のトリガー）。使われているステータスと初期値は削除できない。最後に変更した日時と変更者を `status_updated_at` / `status_updated_by` に記録
+- **フォーム未回答**: 友だち追加したがフォームに回答していない人は「フォーム未回答」と表示し、絞り込める
+- **要対応**: LINE でメッセージが届くと `awaiting_reply_since` に日時が入り「要対応」になる。LINE で返信したら「対応済みにする」を押す（LINE Official Account Manager の既読・返信は Messaging API で取得できないため、手動で解除する）
+- **LINE で開く**: その人とのチャットを LINE Official Account Manager で開く（`https://chat.line.biz/<ボットのユーザー ID>/chat/<その人の LINE ユーザー ID>`）。ボットのユーザー ID は `LINE_BOT_USER_ID`、未設定なら Messaging API（`/v2/bot/info`）から取得する
+- **詳細パネル**: 行をクリックすると右にパネルが開く（`?candidate=<id>`、Esc で閉じる）。ステータス・LINE・その人の情報・フォームの回答・応募の記録・メモ
+- **応募一覧**（`/<ADMIN_PATH_SEGMENT>/dashboard/applications`）: フォームの回答と以前の LP のフォームからの応募を 1 件ずつ表示する記録用の一覧。流入元で絞り込める。メニューの下の方に置いている
 - **メモ**: `public.candidate_notes`（人に紐付け、どの応募で書いたかも記録）。メンバーは誰でも追加でき、削除は書いた本人のみ
 
-## LP の文言・問い合わせ先の編集
+## LP の文言・LINE ボタンの編集
 
-LP の文言（見出し・説明・よくある質問など）と問い合わせ先（LINE の URL・電話番号・受付時間）は、管理画面の「LP の内容」（`/<ADMIN_PATH_SEGMENT>/dashboard/lp`）から編集できます。保存すると LP に即時反映されます。
+LP の文言（見出し・説明・よくある質問など）と LINE の友だち追加ボタン（URL・文言・ボタン下の補足）は、管理画面の「LP の内容」（`/<ADMIN_PATH_SEGMENT>/dashboard/lp`）から編集できます。保存すると LP に即時反映されます。
 
 - **保存先**: `public.lp_settings`（1 行のみ、`content` に JSON で保存）。誰でも読み取り可、更新はログイン済みのみ（RLS）
-- **初期値**: `src/lib/lp-content/defaults.ts`。DB に未保存、または項目が壊れている場合はその項目だけ初期値を使う
+- **初期値**: `src/lib/lp-content/defaults.ts`。DB に未保存、または項目が壊れている場合はその項目だけ初期値を使う。後から追加した項目は、保存済みの内容に無ければ初期値で補う
 - **入力検証**: `src/lib/lp-content/schema.ts`（管理画面とサーバーで共用）。項目を増やすときはスキーマ・初期値・LP・編集画面の 4 か所を更新
 - **API**: oRPC `lpContent.get`（未ログイン可）/ `lpContent.update`（ログイン必須）
 
@@ -167,24 +172,15 @@ npx shadcn@latest add <component> # shadcn/ui コンポーネント追加
 
 ## LINE 連携（自動返信）
 
-LINE の公式アカウントに友だち追加した人と、電話番号で応募データを照合します。未登録の人は LINE のトークの中、または LP のフォームで登録できます。
-
-```
-友だち追加 → 電話番号を送ってもらう → 照合
-  ├ 見つかった → LINE とつなぐ（candidates.line_user_id）
-  ├ 別の LINE で連携済み → 担当者からの連絡を案内
-  └ 見つからない → ［LINE で入力］氏名 → 生年月日 → 都道府県 → 面談の希望日時×2 → 同意 → 確認 → 登録
-                   ［フォームで入力］LP のリンク（utm_source=line&utm_medium=line_chat&utm_campaign=unregistered&lt=…）
-                                     → フォームで保存すると自動で LINE とつながる
-```
+流れは「導線（LP → LINE → フォーム）」を参照。
 
 - **Webhook**: `POST /api/line/webhook`（署名を確認）。LINE Developers の Messaging API 設定に `https://<ドメイン>/api/line/webhook` を登録し、Webhook の利用をオン
-- **環境変数**: `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`（サーバー専用）
-- **LINE Official Account Manager**: 応答設定の「あいさつメッセージ」「応答メッセージ」はオフ（二重送信を防ぐ）。手動のチャットとは併用可
-- **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面を編集でき、空にすると返信しない場面もある（連携済みの人からのメッセージ）
-- **シミュレーター**: 同じ画面の右側。本番と同じ処理で会話を試せる（電話番号の照合は実データを読むだけで、連携・登録はしない）。ngrok などが無くてもローカルで確認できる
-- **会話の状態**: `public.line_users`（電話番号待ち・入力中・連携済みなど）。文面は `public.line_message_templates`、場面の定義と初期値は `src/server/line/templates.ts`、流れは `src/server/line/flow.ts`
-- **安全対策**: 電話番号を試せるのは 5 回まで（他人の番号を総当たりで探られないため）。照合結果の返信に氏名などは含めない。すでに別の LINE とつながっている人は上書きしない
+- **環境変数**: `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`（サーバー専用）。任意で `LINE_BOT_USER_ID`
+- **LINE Official Account Manager**: 応答設定の「あいさつメッセージ」「応答メッセージ」はオフ（二重送信を防ぐ）。チャット（手動の個別返信・一斉送信）は併用できる
+- **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面（友だち追加・未回答の人からのメッセージ・回答直後・回答済みの人からのメッセージ）と、フォームのパネル（画像の URL・見出し・説明・ボタンの文言）を編集できる
+- **シミュレーター**: 同じ画面の右側。本番と同じ処理で会話を試せる（登録者は作らない。パネルのリンクは本物のトークンではない）
+- **送信数**: 返信（Reply API）は無料。フォーム回答直後のお礼は Push API なので、LINE の月の無料メッセージ数に含まれる
+- **会話の状態**: `public.line_users`（フォーム未回答 / 回答済み）。文面は `public.line_message_templates`、パネルは `public.app_settings`、場面の定義と初期値は `src/server/line/templates.ts`、流れは `src/server/line/flow.ts`
 
 ## マイグレーションの自動適用（GitHub Actions）
 

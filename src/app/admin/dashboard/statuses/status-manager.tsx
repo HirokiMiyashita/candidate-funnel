@@ -104,7 +104,7 @@ function StatusRow({
   const deleteBlockedReason = status.isDefault
     ? "初期ステータスは削除できません"
     : status.usage > 0
-      ? `${status.usage} 件の応募で使われているため削除できません`
+      ? `${status.usage} 人の登録者で使われているため削除できません`
       : null;
 
   function commitName() {
@@ -138,7 +138,7 @@ function StatusRow({
       <div className="flex flex-wrap items-center gap-1.5">
         {status.isDefault ? (
           <span className="rounded-full border px-2.5 py-1 text-xs whitespace-nowrap text-muted-foreground">
-            新しい応募の初期値
+            新しい登録者の初期値
           </span>
         ) : (
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onSetDefault}>

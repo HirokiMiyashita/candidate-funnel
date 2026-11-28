@@ -8,32 +8,41 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { orpc } from "@/lib/orpc/client";
 import { cn } from "@/lib/utils";
-import type { TemplateDef, TemplateMap } from "@/server/line/templates";
-import type { OutMessage, QuickReplyItem } from "@/server/line/types";
+import { PANEL_LIMITS, type TemplateDef, type TemplateMap } from "@/server/line/templates";
+import type { FormPanel, OutMessage } from "@/server/line/types";
 
 const MAX_MESSAGES = 3;
 const MAX_LENGTH = 1000;
 
 const GROUPS: { key: TemplateDef["group"]; title: string; description: string }[] = [
-  { key: "phone", title: "電話番号の照合", description: "友だち追加から、電話番号で応募データと照合するまで" },
-  { key: "registration", title: "未登録の人の登録", description: "電話番号が見つからなかった人に、LINE で入力してもらう流れ" },
-  { key: "linked", title: "連携済みの人", description: "照合・登録が済んだ人からメッセージが届いたとき" },
+  { key: "unanswered", title: "フォーム未回答の人", description: "友だち追加から、フォームに回答するまで" },
+  { key: "answered", title: "フォーム回答済みの人", description: "フォームに回答したとき・回答後にメッセージが届いたとき" },
 ];
 
 const STATE_LABEL: Record<string, string> = {
-  awaiting_phone: "電話番号の待ち",
-  choosing_registration: "未登録（入力方法の選択）",
-  reg_name: "入力中: 氏名",
-  reg_birth_date: "入力中: 生年月日",
-  reg_prefecture_region: "入力中: 地方",
-  reg_prefecture: "入力中: 都道府県",
-  reg_interview_1: "入力中: 第1希望",
-  reg_interview_2: "入力中: 第2希望",
-  reg_consent: "入力中: 同意",
-  reg_confirm: "入力中: 確認",
-  linked: "連携済み",
-  locked: "試行回数の上限",
+  awaiting_form: "フォーム未回答",
+  answered: "フォーム回答済み",
 };
+
+function validatePanel(p: FormPanel) {
+  const errors: Partial<Record<keyof FormPanel, string>> = {};
+  if (!p.altText.trim()) errors.altText = "入力してください";
+  if (!p.title.trim()) errors.title = "入力してください";
+  if (!p.buttonLabel.trim()) errors.buttonLabel = "入力してください";
+  if (p.imageUrl.trim() && !/^https:\/\/\S+$/.test(p.imageUrl.trim())) errors.imageUrl = "https:// で始まる URL を入力してください";
+  for (const key of Object.keys(PANEL_LIMITS) as (keyof FormPanel)[]) {
+    if (p[key].length > PANEL_LIMITS[key]) errors[key] = `${PANEL_LIMITS[key]}文字以内で入力してください`;
+  }
+  return errors;
+}
+
+const trimPanel = (p: FormPanel): FormPanel => ({
+  altText: p.altText.trim(),
+  imageUrl: p.imageUrl.trim(),
+  title: p.title.trim(),
+  body: p.body.trim(),
+  buttonLabel: p.buttonLabel.trim(),
+});
 
 function validate(defs: TemplateDef[], values: TemplateMap) {
   const errors: Record<string, string> = {};
@@ -49,25 +58,34 @@ function validate(defs: TemplateDef[], values: TemplateMap) {
 export function LineAutoReplyEditor({
   defs,
   initial,
+  initialPanel,
+  defaultPanel,
   configured,
 }: {
   defs: TemplateDef[];
   initial: TemplateMap;
+  initialPanel: FormPanel;
+  defaultPanel: FormPanel;
   configured: { channel: boolean; webhookUrl: string };
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState(initial);
   const [values, setValues] = useState(initial);
+  const [savedPanel, setSavedPanel] = useState(initialPanel);
+  const [panel, setPanel] = useState(initialPanel);
   const [showErrors, setShowErrors] = useState(false);
 
-  const isDirty = JSON.stringify(values) !== JSON.stringify(saved);
+  const panelDirty = JSON.stringify(panel) !== JSON.stringify(savedPanel);
+  const isDirty = JSON.stringify(values) !== JSON.stringify(saved) || panelDirty;
   const errors = validate(defs, values);
-  const hasErrors = Object.keys(errors).length > 0;
+  const panelErrors = validatePanel(panel);
+  const hasErrors = Object.keys(errors).length > 0 || Object.keys(panelErrors).length > 0;
 
   const save = useMutation(
-    orpc.line.saveTemplates.mutationOptions({
+    orpc.line.save.mutationOptions({
       onSuccess: () => {
         setSaved(values);
+        setSavedPanel(panel);
         router.refresh();
       },
     }),
@@ -92,13 +110,14 @@ export function LineAutoReplyEditor({
         .filter((d) => JSON.stringify(values[d.key]) !== JSON.stringify(saved[d.key]))
         .map((d) => [d.key, values[d.key].map((m) => m.trim())]),
     );
-    save.mutate(changed);
+    save.mutate({ templates: changed, panel: panelDirty ? trimPanel(panel) : undefined });
   }
 
   // シミュレーターには、エラーの無い場面の編集中の文面を渡す
   const draftForSimulator = Object.fromEntries(
     defs.filter((d) => !errors[d.key]).map((d) => [d.key, values[d.key].map((m) => m.trim())]),
   );
+  const panelForSimulator = Object.keys(panelErrors).length === 0 ? trimPanel(panel) : undefined;
 
   return (
     <div className="-m-4 flex min-h-[calc(100svh-3.5rem)] flex-col md:-m-6">
@@ -126,6 +145,7 @@ export function LineAutoReplyEditor({
           disabled={!isDirty || save.isPending}
           onClick={() => {
             setValues(saved);
+            setPanel(savedPanel);
             setShowErrors(false);
           }}
         >
@@ -139,6 +159,14 @@ export function LineAutoReplyEditor({
       <div className="grid flex-1 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="flex min-w-0 flex-col gap-8 p-4 md:p-6">
           <SetupNotice configured={configured} />
+
+          <PanelEditor
+            panel={panel}
+            defaultPanel={defaultPanel}
+            errors={showErrors ? panelErrors : {}}
+            dirty={panelDirty}
+            onChange={setPanel}
+          />
 
           {GROUPS.map((group) => (
             <section key={group.key} className="flex flex-col gap-3">
@@ -165,7 +193,7 @@ export function LineAutoReplyEditor({
         {/* 狭い画面では編集欄の下に置く（高さは画面の 7 割） */}
         <div className="border-t bg-muted/40 xl:border-t-0 xl:border-l">
           <div className="h-[70svh] p-4 xl:sticky xl:top-[3.6rem] xl:h-[calc(100svh-7.1rem)]">
-            <Simulator templates={draftForSimulator} />
+            <Simulator templates={draftForSimulator} panel={panelForSimulator} />
           </div>
         </div>
       </div>
@@ -276,16 +304,7 @@ function TemplateCard({
             ＋ メッセージを追加
           </Button>
         )}
-        {def.variables && def.variables.length > 0 && (
-          <span className="text-xs text-muted-foreground">
-            差し込み:{" "}
-            {def.variables.map((v) => (
-              <span key={v.name} title={v.description} className="mr-1.5 rounded bg-muted px-1.5 py-0.5 font-mono">
-                {`{{${v.name}}}`}
-              </span>
-            ))}
-          </span>
-        )}
+        {def.withPanel && <span className="text-xs text-muted-foreground">このあとにフォームのパネルが付きます</span>}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
@@ -296,9 +315,9 @@ function TemplateCard({
 // シミュレーター
 // ---------------------------------------------------------------------------
 
-type ChatItem = { from: "user" | "bot"; text: string; quickReply?: QuickReplyItem[] };
+type ChatItem = { from: "user"; text: string } | { from: "bot"; message: OutMessage } | { from: "note"; text: string };
 
-function Simulator({ templates }: { templates: TemplateMap }) {
+function Simulator({ templates, panel }: { templates: TemplateMap; panel?: FormPanel }) {
   const [chat, setChat] = useState<ChatItem[]>([]);
   const [state, setState] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -310,8 +329,8 @@ function Simulator({ templates }: { templates: TemplateMap }) {
         setState(res.state);
         setChat((prev) => [
           ...prev,
-          ...res.replies.map((m: OutMessage) => ({ from: "bot" as const, text: m.text, quickReply: m.quickReply })),
-          ...(res.replies.length === 0 ? [{ from: "bot" as const, text: "（返信なし）" }] : []),
+          ...res.replies.map((message: OutMessage) => ({ from: "bot" as const, message })),
+          ...(res.replies.length === 0 ? [{ from: "note" as const, text: "（返信なし）" }] : []),
         ]);
       },
     }),
@@ -329,13 +348,12 @@ function Simulator({ templates }: { templates: TemplateMap }) {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [chat]);
 
-  function send(userText: string | null, input: Parameters<typeof simulate.mutate>[0]["input"]) {
-    if (userText !== null) setChat((prev) => [...prev, { from: "user", text: userText }]);
-    simulate.mutate({ input, templates });
+  type SimInput = Parameters<typeof simulate.mutate>[0]["input"];
+  function send(item: ChatItem | null, input: SimInput) {
+    if (item) setChat((prev) => [...prev, item]);
+    simulate.mutate({ input, templates, panel });
   }
 
-  const last = chat.at(-1);
-  const quickReply = last?.from === "bot" ? last.quickReply : undefined;
   const busy = simulate.isPending || reset.isPending;
 
   return (
@@ -344,7 +362,7 @@ function Simulator({ templates }: { templates: TemplateMap }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">シミュレーター</p>
           <p className="truncate text-xs text-muted-foreground">
-            状態: {state ? (STATE_LABEL[state] ?? state) : "未開始"}（登録・連携はされません）
+            状態: {state ? (STATE_LABEL[state] ?? state) : "未開始"}（登録者は作られません）
           </p>
         </div>
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => reset.mutate({})}>
@@ -355,27 +373,29 @@ function Simulator({ templates }: { templates: TemplateMap }) {
       <div ref={scrollRef} className="flex flex-1 flex-col gap-2 overflow-y-auto bg-[#8cabd9]/25 px-3 py-4">
         {chat.length === 0 && (
           <div className="m-auto flex flex-col items-center gap-3 text-center text-sm text-muted-foreground">
-            <p>
-              LINE と同じ流れを試せます。
-              <br />
-              電話番号の照合は実際のデータで確認します。
-            </p>
+            <p>LINE と同じ流れを試せます。</p>
             <Button type="button" size="sm" disabled={busy} onClick={() => send(null, { kind: "follow" })}>
               友だち追加する
             </Button>
           </div>
         )}
-        {chat.map((item, i) => (
-          <p
-            key={i}
-            className={cn(
-              "max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words",
-              item.from === "user" ? "self-end rounded-br-md bg-[#06c755] text-white" : "self-start rounded-bl-md bg-white shadow-sm",
-            )}
-          >
-            {item.text}
-          </p>
-        ))}
+        {chat.map((item, i) =>
+          item.from === "note" ? (
+            <p key={i} className="self-center text-xs text-muted-foreground">
+              {item.text}
+            </p>
+          ) : item.from === "user" ? (
+            <p key={i} className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-[#06c755] px-3 py-2 text-sm break-words whitespace-pre-wrap text-white">
+              {item.text}
+            </p>
+          ) : item.message.type === "text" ? (
+            <p key={i} className="max-w-[85%] self-start rounded-2xl rounded-bl-md bg-white px-3 py-2 text-sm break-words whitespace-pre-wrap shadow-sm">
+              {item.message.text}
+            </p>
+          ) : (
+            <PanelPreview key={i} panel={item.message} />
+          ),
+        )}
         {simulate.isPending && <p className="self-start text-xs text-muted-foreground">送信中...</p>}
         {simulate.isError && (
           <p role="alert" className="self-start text-xs text-destructive">
@@ -384,11 +404,24 @@ function Simulator({ templates }: { templates: TemplateMap }) {
         )}
       </div>
 
-      {quickReply && quickReply.length > 0 && (
+      {chat.length > 0 && (
         <div className="flex flex-wrap gap-1.5 border-t bg-background px-3 py-2">
-          {quickReply.map((item, i) => (
-            <QuickReplyButton key={i} item={item} disabled={busy} onSend={send} />
-          ))}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => send({ from: "note", text: "── フォームに回答した ──" }, { kind: "form_submitted" })}
+            className="rounded-full border border-[#06c755] px-3 py-1 text-xs font-medium text-[#05873a] hover:bg-[#06c755]/10 disabled:opacity-40"
+          >
+            フォームに回答した
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => send({ from: "note", text: "── ブロック → ブロック解除 ──" }, { kind: "follow" })}
+            className="rounded-full border px-3 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-40"
+          >
+            友だち追加し直す
+          </button>
         </div>
       )}
 
@@ -396,7 +429,7 @@ function Simulator({ templates }: { templates: TemplateMap }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim() || busy) return;
-          send(text, { kind: "text", text });
+          send({ from: "user", text }, { kind: "text", text });
           setText("");
         }}
         className="flex gap-2 border-t px-3 py-2"
@@ -416,68 +449,121 @@ function Simulator({ templates }: { templates: TemplateMap }) {
   );
 }
 
-function QuickReplyButton({
-  item,
-  disabled,
-  onSend,
-}: {
-  item: QuickReplyItem;
-  disabled: boolean;
-  onSend: (
-    userText: string | null,
-    input: { kind: "postback"; data: string; params?: { date?: string; datetime?: string } },
-  ) => void;
-}) {
-  const [value, setValue] = useState("");
-
-  if (item.type === "uri") {
-    return (
-      <a href={item.uri} target="_blank" rel="noopener noreferrer" className="rounded-full border px-3 py-1 text-xs">
-        {item.label}
-      </a>
-    );
-  }
-
-  if (item.type === "datetimepicker") {
-    const isDate = item.mode === "date";
-    return (
-      <span className="flex items-center gap-1 rounded-full border px-2 py-0.5">
-        <input
-          type={isDate ? "date" : "datetime-local"}
-          aria-label={item.label}
-          value={value}
-          min={item.min}
-          max={item.max}
-          step={isDate ? undefined : 60}
-          onChange={(e) => setValue(e.target.value)}
-          className="bg-transparent text-xs outline-none"
-        />
-        <button
-          type="button"
-          disabled={disabled || !value}
-          onClick={() =>
-            onSend(value.replace("T", " "), {
-              kind: "postback",
-              data: item.data,
-              params: isDate ? { date: value } : { datetime: value },
-            })
-          }
-          className="text-xs font-medium text-[#05873a] disabled:opacity-40"
-        >
-          {item.label}
-        </button>
-      </span>
-    );
-  }
-
+/** LINE で表示されるフォームのパネル（見た目の目安） */
+function PanelPreview({ panel }: { panel: FormPanel & { uri?: string } }) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={() => onSend(item.displayText, { kind: "postback", data: item.data })}
-      className="rounded-full border border-[#06c755] px-3 py-1 text-xs font-medium text-[#05873a] hover:bg-[#06c755]/10 disabled:opacity-40"
-    >
-      {item.label}
-    </button>
+    <div className="w-64 max-w-[85%] shrink-0 self-start overflow-hidden rounded-2xl bg-white shadow-sm">
+      {panel.imageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element -- 任意の外部 URL を表示するため
+        <img src={panel.imageUrl} alt="" className="aspect-[20/13] w-full bg-muted object-cover" />
+      )}
+      <div className="flex flex-col gap-1 px-4 pt-3 pb-2">
+        <p className="font-bold break-words">{panel.title}</p>
+        {panel.body && <p className="text-xs break-words whitespace-pre-wrap text-[#555]">{panel.body}</p>}
+      </div>
+      <div className="px-3 pb-3">
+        {panel.uri ? (
+          <a
+            href={panel.uri}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="シミュレーターのリンクは本物のトークンではないため、開くと「有効期限切れ」の表示になります"
+            className="flex h-10 items-center justify-center rounded-md bg-[#06c755] text-sm font-bold text-white"
+          >
+            {panel.buttonLabel}
+          </a>
+        ) : (
+          <span className="flex h-10 items-center justify-center rounded-md bg-[#06c755] text-sm font-bold text-white">
+            {panel.buttonLabel}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PanelEditor({
+  panel,
+  defaultPanel,
+  errors,
+  dirty,
+  onChange,
+}: {
+  panel: FormPanel;
+  defaultPanel: FormPanel;
+  errors: Partial<Record<keyof FormPanel, string>>;
+  dirty: boolean;
+  onChange: (panel: FormPanel) => void;
+}) {
+  const baseId = useId();
+  const fields: { key: keyof FormPanel; label: string; hint?: string; multiline?: boolean }[] = [
+    {
+      key: "imageUrl",
+      label: "画像の URL（任意）",
+      hint: "https:// で始まる JPEG・PNG（横:縦 = 20:13 で表示。1MB 以下）。空なら画像なし。画像をタップしてもフォームが開きます",
+    },
+    { key: "title", label: "見出し" },
+    { key: "body", label: "説明", multiline: true },
+    { key: "buttonLabel", label: "ボタンの文言" },
+    { key: "altText", label: "通知・トーク一覧に出る文" },
+  ];
+  return (
+    <section className="flex flex-col gap-3">
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          フォームのパネル
+          {dirty && <span className="size-1.5 rounded-full bg-amber-500" title="未保存の変更" />}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          友だち追加のときなどに送る、フォームを開くボタン付きのメッセージ。リンクは人ごとに自動で付きます（30 日間有効）。
+        </p>
+      </div>
+      <div className="grid gap-4 rounded-xl border bg-card p-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="flex flex-col gap-3">
+          {fields.map((f) => (
+            <div key={f.key} className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <label htmlFor={`${baseId}-${f.key}`} className="text-sm font-medium">
+                  {f.label}
+                </label>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {panel[f.key].length}/{PANEL_LIMITS[f.key]}
+                </span>
+              </div>
+              {f.multiline ? (
+                <Textarea
+                  id={`${baseId}-${f.key}`}
+                  value={panel[f.key]}
+                  onChange={(e) => onChange({ ...panel, [f.key]: e.target.value })}
+                  aria-invalid={!!errors[f.key]}
+                  className="min-h-16"
+                />
+              ) : (
+                <Input
+                  id={`${baseId}-${f.key}`}
+                  value={panel[f.key]}
+                  inputMode={f.key === "imageUrl" ? "url" : undefined}
+                  onChange={(e) => onChange({ ...panel, [f.key]: e.target.value })}
+                  aria-invalid={!!errors[f.key]}
+                />
+              )}
+              {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
+              {errors[f.key] && <p className="text-sm text-destructive">{errors[f.key]}</p>}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => onChange(defaultPanel)}
+            className="self-start text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            初期値に戻す
+          </button>
+        </div>
+        <div className="flex flex-col items-start gap-2 rounded-lg bg-[#8cabd9]/25 p-3">
+          <span className="text-xs text-muted-foreground">表示の目安</span>
+          <PanelPreview panel={panel} />
+        </div>
+      </div>
+    </section>
   );
 }

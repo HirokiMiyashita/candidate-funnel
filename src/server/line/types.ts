@@ -1,48 +1,26 @@
 /** LINE の会話処理で使う型（LINE の API の形式に依存しない、アプリ内部の表現） */
 
-export type LineState =
-  | "awaiting_phone"
-  | "choosing_registration"
-  | "reg_name"
-  | "reg_birth_date"
-  | "reg_prefecture_region"
-  | "reg_prefecture"
-  | "reg_interview_1"
-  | "reg_interview_2"
-  | "reg_consent"
-  | "reg_confirm"
-  | "linked"
-  | "locked";
+/** awaiting_form: フォーム未回答 / answered: 回答済み */
+export type LineState = "awaiting_form" | "answered";
 
-/** LINE から届いた出来事 */
+/** LINE から届いた出来事（form_submitted はフォームの保存時にアプリ側から発生させる） */
 export type FlowInput =
   | { kind: "follow" }
   | { kind: "unfollow" }
   | { kind: "text"; text: string }
-  | { kind: "postback"; data: string; params?: { date?: string; datetime?: string } };
+  | { kind: "postback"; data: string }
+  /** first: 初めての回答か（回答の変更ではお礼を送らない） */
+  | { kind: "form_submitted"; first: boolean };
 
-/** 返信のメッセージに付けるボタン（LINE のクイックリプライ） */
-export type QuickReplyItem =
-  | { type: "postback"; label: string; data: string; displayText: string }
-  | {
-      type: "datetimepicker";
-      label: string;
-      data: string;
-      mode: "date" | "datetime";
-      initial?: string;
-      min?: string;
-      max?: string;
-    }
-  | { type: "uri"; label: string; uri: string };
-
-export type OutMessage = { text: string; quickReply?: QuickReplyItem[] };
-
-/** LINE で入力中の内容 */
-export type LineDraft = {
-  fullName?: string;
-  birthDate?: string;
-  region?: string;
-  prefectureCode?: number;
-  interviewAt1?: string;
-  interviewAt2?: string;
+/** フォームを開くパネル（LINE の Flex Message）。内容は管理画面で編集 */
+export type FormPanel = {
+  /** 通知・トーク一覧に出る文 */
+  altText: string;
+  /** 上部の画像（https の URL。空なら画像なし） */
+  imageUrl: string;
+  title: string;
+  body: string;
+  buttonLabel: string;
 };
+
+export type OutMessage = { type: "text"; text: string } | ({ type: "form_panel"; uri: string } & FormPanel);

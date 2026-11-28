@@ -1,13 +1,11 @@
-import type { EntryFormInitial } from "@/lib/entry/types";
 import type { LpContent } from "@/lib/lp-content/schema";
-import { ContactButtons, telHref } from "./contact-buttons";
-import { EntryForm } from "./entry-form";
+import { ContactButtons } from "./contact-buttons";
 import { HeroChat } from "./hero-chat";
 import { LpTracker } from "./lp-tracker";
 import { MobileEntryBar } from "./mobile-entry-bar";
 
 /** LP 管理画面のプレビューで「どこを編集するか」を示すセクション名 */
-export type LpSectionKey = "basic" | "hero" | "contact" | "forYou" | "steps" | "entry" | "faq";
+export type LpSectionKey = "basic" | "hero" | "contact" | "forYou" | "steps" | "faq";
 
 /**
  * LP の本体（表示のみ）。公開ページと管理画面のプレビューで共用する。
@@ -15,19 +13,12 @@ export type LpSectionKey = "basic" | "hero" | "contact" | "forYou" | "steps" | "
  */
 export function LandingView({
   content: c,
-  initial,
-  entryMode = "edit",
   preview = false,
 }: {
   content: LpContent;
-  initial: EntryFormInitial | null;
-  /** edit: 前回の応募を編集 / new: 前回の入力内容を使って新しい応募（違う広告から来た場合） */
-  entryMode?: "edit" | "new";
-  /** 管理画面のプレビュー表示（フォームは保存しない） */
+  /** 管理画面のプレビュー表示（計測しない） */
   preview?: boolean;
 }) {
-  const formLinkLabel = initial && entryMode === "edit" ? c.hero.formLinkEdit : c.hero.formLink;
-
   return (
     <>
       {/* ファーストビュー */}
@@ -51,13 +42,7 @@ export function LandingView({
               </p>
               <div id="hero-cta" data-lp-section="contact" className="mt-9">
                 <ContactButtons contact={c.contact} />
-                <p className="mt-3 text-sm text-mist">{c.contact.phoneHours}</p>
-                <a
-                  href="#entry"
-                  className="mt-4 inline-block text-sm font-bold text-brand underline underline-offset-4 hover:no-underline"
-                >
-                  {formLinkLabel}
-                </a>
+                {c.contact.lineNote && <p className="mt-3 text-sm text-mist">{c.contact.lineNote}</p>}
               </div>
               <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink/75">
                 {c.hero.notes.map((note, i) => (
@@ -118,27 +103,6 @@ export function LandingView({
         </div>
       </section>
 
-      {/* フォーム */}
-      <section id="entry" data-lp-section="entry" className="relative scroll-mt-4 px-5 py-16 md:py-24">
-        <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[0.8fr_1.2fr] md:gap-16">
-          <div>
-            <h2 className="text-2xl leading-snug font-bold md:text-[2rem]">{c.entry.title}</h2>
-            <p className="mt-4 leading-8 text-mist">{c.entry.body}</p>
-            <ul className="mt-6 hidden gap-3 md:grid">
-              {c.entry.points.map((point, i) => (
-                <li key={i} className="flex items-start gap-2.5 text-sm leading-7">
-                  <CheckIcon className="mt-1 size-4 shrink-0 text-brand" />
-                  {point}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="rounded-3xl border border-ink/10 bg-white p-5 shadow-[0_2px_0_rgba(20,33,61,0.06)] sm:p-8">
-            <EntryForm initial={initial} mode={entryMode} preview={preview} />
-          </div>
-        </div>
-      </section>
-
       {/* よくある質問 */}
       <section data-lp-section="faq" className="bg-sky px-5 py-16 md:py-24">
         <div className="mx-auto max-w-3xl">
@@ -163,11 +127,7 @@ export function LandingView({
       {/* 計測（管理画面のプレビューでは記録しない） */}
       {!preview && <LpTracker />}
 
-      <MobileEntryBar
-        lineUrl={c.contact.lineUrl}
-        lineLabel={c.contact.lineLabel}
-        telHref={telHref(c.contact.phoneNumber)}
-      />
+      <MobileEntryBar lineUrl={c.contact.lineUrl} lineLabel={c.contact.lineLabel} />
     </>
   );
 }

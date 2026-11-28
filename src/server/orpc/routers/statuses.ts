@@ -17,7 +17,7 @@ export type ApplicationStatus = {
   name: string;
   color: string;
   isDefault: boolean;
-  /** このステータスの応募件数 */
+  /** このステータスの登録者の人数 */
   usage: number;
 };
 
@@ -34,7 +34,7 @@ function fail(error: { code?: string; message: string }): never {
   }
   if (error.code === "23503") {
     throw new ORPCError("CONFLICT", {
-      message: "このステータスの応募があるため削除できません。先に別のステータスへ変更してください",
+      message: "このステータスの登録者がいるため削除できません。先に別のステータスへ変更してください",
     });
   }
   throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -69,7 +69,7 @@ export async function listStatuses(supabase: Context["supabase"]): Promise<Appli
   }));
 }
 
-/** 管理画面向け: 応募ステータスの管理（ログイン必須）。更新系はすべて最新の一覧を返す */
+/** 管理画面向け: ステータス（登録者の対応状況）の管理（ログイン必須）。更新系はすべて最新の一覧を返す */
 export const statusesRouter = {
   list: authedProcedure.handler(({ context }) => listStatuses(context.supabase)),
 
@@ -124,7 +124,7 @@ export const statusesRouter = {
       const target = current.find((s) => s.id === input.id);
       if (target?.isDefault) {
         throw new ORPCError("CONFLICT", {
-          message: "新しい応募の初期ステータスは削除できません。先に別のステータスを初期値にしてください",
+          message: "新しい登録者の初期ステータスは削除できません。先に別のステータスを初期値にしてください",
         });
       }
       const { error } = await context.supabase.from("application_statuses").delete().eq("id", input.id);

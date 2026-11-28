@@ -1,7 +1,6 @@
 import { handleLineInput } from "@/server/line/flow";
 import { replyLineMessages, toFlowInput, verifyLineSignature, type LineWebhookEvent } from "@/server/line/api";
-import { createLineStore, loadTemplateRows } from "@/server/line/store";
-import { resolveTemplates } from "@/server/line/templates";
+import { createLineStore, loadLineSettings } from "@/server/line/store";
 
 /**
  * LINE の Webhook（LINE Developers の Messaging API 設定に登録する URL: https://<ドメイン>/api/line/webhook）
@@ -27,7 +26,7 @@ export async function POST(request: Request) {
     return new Response("Bad request", { status: 400 });
   }
 
-  const templates = resolveTemplates(await loadTemplateRows());
+  const { templates, panel } = await loadLineSettings();
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(request.url).origin;
 
   // LINE の「Verify」ボタンは events が空で届く → 200 を返すだけ
@@ -38,7 +37,7 @@ export async function POST(request: Request) {
 
     try {
       const replies = await handleLineInput(
-        { store: createLineStore(lineUserId), templates, siteUrl, lineUserId },
+        { store: createLineStore(lineUserId, { accessToken }), templates, panel, siteUrl },
         input,
       );
       if (event.replyToken) await replyLineMessages(event.replyToken, replies, accessToken);

@@ -52,7 +52,7 @@ export function LpPreview({ initial }: { initial: LpContent }) {
         input, select, textarea, button, a { pointer-events: none; }
       `}</style>
       <main>
-        <LandingView content={content} initial={null} preview />
+        <LandingView content={content} preview />
       </main>
       <LpFooter companyName={content.basic.companyName} />
     </>

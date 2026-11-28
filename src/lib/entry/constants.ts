@@ -1,10 +1,5 @@
 import { addDays, jstDateString } from "./datetime";
 
-/** 再編集用トークンを保存する Cookie */
-export const ENTRY_COOKIE_NAME = "cf_entry";
-/** Cookie の有効期間（90 日） */
-export const ENTRY_COOKIE_MAX_AGE = 60 * 60 * 24 * 90;
-
 /** 面接候補日時の選択肢の設定（JST） */
 export const INTERVIEW = {
   /** 最初の開始時刻 */

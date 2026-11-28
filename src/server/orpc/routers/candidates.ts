@@ -2,13 +2,14 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { formatCampaign } from "@/lib/entry/campaign";
 import { normalizePhone } from "@/lib/entry/schema";
+import { parseSavedAnswers } from "@/lib/entry-form/submission";
+import { fetchBotUserId, lineChatUrl } from "@/server/line/api";
 import { authedProcedure } from "../base";
 
 type ApplicationSummaryRow = {
   id: string;
-  channel: "lp_form" | "line";
+  channel: "lp_form" | "line" | "line_form";
   created_at: string;
-  status_id: string;
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
@@ -16,17 +17,26 @@ type ApplicationSummaryRow = {
 
 type CandidateRow = {
   id: string;
-  full_name: string;
+  full_name: string | null;
   birth_date: string | null;
-  phone: string;
+  phone: string | null;
   prefecture_code: number | null;
   line_user_id: string | null;
   line_linked_at: string | null;
+  line_display_name: string | null;
+  form_answered_at: string | null;
+  status_id: string;
+  status_updated_at: string | null;
+  awaiting_reply_since: string | null;
+  last_message_at: string | null;
   created_at: string;
   applications: ApplicationSummaryRow[];
 };
 
-const LIST_LIMIT = 200;
+const CANDIDATE_COLUMNS = `id, full_name, birth_date, phone, prefecture_code, line_user_id, line_linked_at, line_display_name,
+  form_answered_at, status_id, status_updated_at, awaiting_reply_since, last_message_at, created_at`;
+
+const LIST_LIMIT = 300;
 
 function summarizeApplications(apps: ApplicationSummaryRow[]) {
   const sorted = [...apps].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -34,7 +44,6 @@ function summarizeApplications(apps: ApplicationSummaryRow[]) {
     id: a.id,
     channel: a.channel,
     createdAt: a.created_at,
-    statusId: a.status_id,
     campaign: formatCampaign({ utmSource: a.utm_source, utmMedium: a.utm_medium, utmCampaign: a.utm_campaign }),
   }));
 }
@@ -44,38 +53,77 @@ function sanitizeForIlike(value: string) {
   return value.replace(/[,()"'\\]/g, " ").replace(/[%_]/g, (c) => `\\${c}`).trim();
 }
 
-/** 管理画面向け: 転職希望者（登録者）の一覧・詳細（メンバーのみ） */
+/** LINE Official Account Manager のチャット画面を開く URL（LINE の設定が無ければ null） */
+async function chatUrlBuilder() {
+  const accessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  const botUserId = process.env.LINE_BOT_USER_ID || (accessToken ? await fetchBotUserId(accessToken) : null);
+  return (lineUserId: string | null) => (botUserId && lineUserId ? lineChatUrl(botUserId, lineUserId) : null);
+}
+
+function baseFields(r: CandidateRow, chatUrl: (id: string | null) => string | null) {
+  return {
+    id: r.id,
+    fullName: r.full_name,
+    lineDisplayName: r.line_display_name,
+    birthDate: r.birth_date,
+    phone: r.phone,
+    prefectureCode: r.prefecture_code,
+    lineLinked: r.line_user_id !== null,
+    lineChatUrl: chatUrl(r.line_user_id),
+    formAnsweredAt: r.form_answered_at,
+    statusId: r.status_id,
+    statusUpdatedAt: r.status_updated_at,
+    awaitingReplySince: r.awaiting_reply_since,
+    lastMessageAt: r.last_message_at,
+    createdAt: r.created_at,
+  };
+}
+
+/** 管理画面向け: 転職希望者（登録者）の一覧・詳細・ステータス（メンバーのみ） */
 export const candidatesRouter = {
   list: authedProcedure
     .input(
       z.object({
         q: z.string().trim().max(100).optional(),
-        line: z.enum(["linked", "unlinked"]).optional(),
+        statusId: z.uuid().optional(),
+        form: z.enum(["answered", "unanswered"]).optional(),
+        /** 要対応（LINE でメッセージが届いて未対応）の人だけ */
+        needsReply: z.boolean().optional(),
       }),
     )
     .handler(async ({ input, context }) => {
       let query = context.supabase
         .from("candidates")
-        .select(
-          `id, full_name, birth_date, phone, prefecture_code, line_user_id, line_linked_at, created_at,
-           applications (id, channel, created_at, status_id, utm_source, utm_medium, utm_campaign)`,
-        )
+        .select(`${CANDIDATE_COLUMNS}, applications (id, channel, created_at, utm_source, utm_medium, utm_campaign)`)
+        // 要対応の人（古い順）を先頭に、それ以外は新しい順
+        .order("awaiting_reply_since", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: false })
         .limit(LIST_LIMIT);
 
-      if (input.line === "linked") query = query.not("line_user_id", "is", null);
-      if (input.line === "unlinked") query = query.is("line_user_id", null);
+      if (input.statusId) query = query.eq("status_id", input.statusId);
+      if (input.form === "answered") query = query.not("form_answered_at", "is", null);
+      if (input.form === "unanswered") query = query.is("form_answered_at", null);
+      if (input.needsReply) query = query.not("awaiting_reply_since", "is", null);
 
       if (input.q) {
         const name = sanitizeForIlike(input.q);
         const digits = normalizePhone(input.q);
-        const conditions = [name && `full_name.ilike.%${name}%`, digits.length >= 3 && `phone.like.%${digits}%`].filter(
-          Boolean,
-        );
+        const conditions = [
+          name && `full_name.ilike.%${name}%`,
+          name && `line_display_name.ilike.%${name}%`,
+          digits.length >= 3 && `phone.like.%${digits}%`,
+        ].filter(Boolean);
         if (conditions.length > 0) query = query.or(conditions.join(","));
       }
 
-      const { data, error } = await query;
+      const [{ data, error }, chatUrl, pending] = await Promise.all([
+        query,
+        chatUrlBuilder(),
+        context.supabase
+          .from("candidates")
+          .select("id", { count: "exact", head: true })
+          .not("awaiting_reply_since", "is", null),
+      ]);
       if (error) {
         console.error(error);
         throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -98,34 +146,31 @@ export const candidatesRouter = {
         }
       }
 
-      return rows.map((r) => {
-        const apps = summarizeApplications(r.applications ?? []);
-        return {
-          id: r.id,
-          fullName: r.full_name,
-          birthDate: r.birth_date,
-          phone: r.phone,
-          prefectureCode: r.prefecture_code,
-          lineLinked: r.line_user_id !== null,
-          createdAt: r.created_at,
-          applicationCount: apps.length,
-          latestApplication: apps[0] ?? null,
-          firstCampaign: apps.at(-1)?.campaign ?? null,
-          noteCount: noteCounts.get(r.id) ?? 0,
-        };
-      });
+      return {
+        /** 要対応の人数（絞り込みに関係なく全体） */
+        needsReplyCount: pending.count ?? 0,
+        candidates: rows.map((r) => {
+          const apps = summarizeApplications(r.applications ?? []);
+          return {
+            ...baseFields(r, chatUrl),
+            applicationCount: apps.length,
+            firstCampaign: apps.at(-1)?.campaign ?? null,
+            noteCount: noteCounts.get(r.id) ?? 0,
+          };
+        }),
+      };
     }),
 
-  /** 右パネル用: その人の情報・応募の履歴・メモ */
+  /** 右パネル用: その人の情報・フォームの回答・応募の履歴・メモ */
   detail: authedProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
-    const { data, error } = await context.supabase
-      .from("candidates")
-      .select(
-        `id, full_name, birth_date, phone, prefecture_code, line_user_id, line_linked_at, created_at,
-         applications (id, channel, created_at, status_id, utm_source, utm_medium, utm_campaign)`,
-      )
-      .eq("id", input.id)
-      .maybeSingle();
+    const [{ data, error }, chatUrl] = await Promise.all([
+      context.supabase
+        .from("candidates")
+        .select(`${CANDIDATE_COLUMNS}, applications (id, channel, created_at, utm_source, utm_medium, utm_campaign)`)
+        .eq("id", input.id)
+        .maybeSingle(),
+      chatUrlBuilder(),
+    ]);
     if (error) {
       console.error(error);
       throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -133,29 +178,47 @@ export const candidatesRouter = {
     if (!data) throw new ORPCError("NOT_FOUND");
     const c = data as unknown as CandidateRow;
 
-    const [noteRes, memberRes] = await Promise.all([
+    const [noteRes, memberRes, answerRes] = await Promise.all([
       context.supabase
         .from("candidate_notes")
         .select("id, application_id, body, author_id, created_at")
         .eq("candidate_id", c.id)
         .order("created_at", { ascending: false }),
       context.supabase.from("admin_members").select("user_id, email"),
+      // 最新のフォームの回答
+      context.supabase
+        .from("applications")
+        .select("id, created_at, updated_at, interview_at_1, interview_at_2, answers")
+        .eq("candidate_id", c.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<{
+          id: string;
+          created_at: string;
+          updated_at: string;
+          interview_at_1: string | null;
+          interview_at_2: string | null;
+          answers: unknown;
+        }>(),
     ]);
-    if (noteRes.error) console.error(noteRes.error);
-    if (memberRes.error) console.error(memberRes.error);
+    for (const res of [noteRes, memberRes, answerRes]) if (res.error) console.error(res.error);
     const emails = new Map(
       ((memberRes.data ?? []) as { user_id: string; email: string }[]).map((m) => [m.user_id, m.email]),
     );
+    const latest = answerRes.data;
 
     return {
-      id: c.id,
-      fullName: c.full_name,
-      birthDate: c.birth_date,
-      phone: c.phone,
-      prefectureCode: c.prefecture_code,
-      lineLinked: c.line_user_id !== null,
+      ...baseFields(c, chatUrl),
       lineLinkedAt: c.line_linked_at,
-      createdAt: c.created_at,
+      latestAnswer: latest
+        ? {
+            applicationId: latest.id,
+            answeredAt: latest.updated_at,
+            interviewAt1: latest.interview_at_1,
+            interviewAt2: latest.interview_at_2,
+            answers: parseSavedAnswers(latest.answers),
+          }
+        : null,
       applications: summarizeApplications(c.applications ?? []),
       notes: ((noteRes.data ?? []) as {
         id: string;
@@ -172,5 +235,37 @@ export const candidatesRouter = {
         createdAt: n.created_at,
       })),
     };
+  }),
+
+  /** ステータスの変更（変更日時・変更者も記録） */
+  updateStatus: authedProcedure
+    .input(z.object({ id: z.uuid(), statusId: z.uuid() }))
+    .handler(async ({ input, context }) => {
+      const { data, error } = await context.supabase
+        .from("candidates")
+        .update({
+          status_id: input.statusId,
+          status_updated_at: new Date().toISOString(),
+          status_updated_by: context.user.id,
+        })
+        .eq("id", input.id)
+        .select("id, status_id, status_updated_at")
+        .maybeSingle<{ id: string; status_id: string; status_updated_at: string }>();
+      if (error) {
+        console.error(error);
+        throw new ORPCError("INTERNAL_SERVER_ERROR");
+      }
+      if (!data) throw new ORPCError("NOT_FOUND");
+      return { id: data.id, statusId: data.status_id, statusUpdatedAt: data.status_updated_at };
+    }),
+
+  /** 要対応を解除する（LINE で返信した・対応不要と判断した） */
+  markReplied: authedProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+    const { error } = await context.supabase.from("candidates").update({ awaiting_reply_since: null }).eq("id", input.id);
+    if (error) {
+      console.error(error);
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    return { ok: true };
   }),
 };

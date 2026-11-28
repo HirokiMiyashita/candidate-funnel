@@ -33,12 +33,14 @@ export default async function DashboardLayout({
 
   const homeHref = adminPath("/dashboard");
   const navItems: NavItem[] = [
-    { href: homeHref, label: "応募一覧" },
-    { href: adminPath("/dashboard/candidates"), label: "登録者一覧" },
+    // よく使う登録者一覧をトップに。応募一覧はあまり使わないので下の方
+    { href: homeHref, label: "登録者一覧" },
     { href: adminPath("/dashboard/analytics"), label: "流入分析" },
     { href: adminPath("/dashboard/lp"), label: "LP の内容" },
+    { href: adminPath("/dashboard/form"), label: "フォームの内容" },
     { href: adminPath("/dashboard/line"), label: "LINE の自動返信" },
     { href: adminPath("/dashboard/statuses"), label: "ステータスの編集" },
+    { href: adminPath("/dashboard/applications"), label: "応募一覧" },
     { href: adminPath("/dashboard/members"), label: "メンバー" },
   ];
 

@@ -1,18 +1,16 @@
 import { z } from "zod";
 
-/** LP の文言・問い合わせ先。管理画面での入力検証とサーバーでの保存時検証で共用 */
+/** LP の文言・LINE の友だち追加ボタン。管理画面での入力検証とサーバーでの保存時検証で共用 */
 
 /** 文字数・個数の上限（編集画面の文字数カウンターでも使う） */
 export const LP_LIMITS = {
   serviceName: 50,
   companyName: 100,
   lineLabel: 30,
-  phoneLabel: 30,
-  phoneHours: 100,
+  lineNote: 100,
   heroTitleLine: 30,
   heroTitleLines: 4,
   heroLead: 300,
-  formLink: 40,
   heroNote: 40,
   heroNotes: 5,
   sectionTitle: 60,
@@ -21,9 +19,6 @@ export const LP_LIMITS = {
   stepTitle: 30,
   stepBody: 200,
   steps: 8,
-  entryBody: 400,
-  entryPoint: 120,
-  entryPoints: 6,
   faqQuestion: 120,
   faqAnswer: 600,
   faqs: 20,
@@ -58,18 +53,11 @@ export const lpContentSchema = z.object({
         "LINE の URL（https://line.me/ または https://lin.ee/ で始まるもの）を入力してください",
       ),
     lineLabel: text("LINE ボタンの文言", L.lineLabel),
-    phoneNumber: z
-      .string()
-      .trim()
-      .regex(/^0[0-9-]{9,12}$/, "電話番号は 0 から始まる数字とハイフンで入力してください"),
-    phoneLabel: text("電話ボタンの文言", L.phoneLabel),
-    phoneHours: text("受付時間", L.phoneHours),
+    lineNote: z.string().trim().max(L.lineNote, `ボタンの下の補足は${L.lineNote}文字以内で入力してください`),
   }),
   hero: z.object({
     title: lines("見出し", { min: 1, max: L.heroTitleLines, maxLength: L.heroTitleLine }),
     lead: text("リード文", L.heroLead),
-    formLink: text("フォームへのリンクの文言", L.formLink),
-    formLinkEdit: text("フォームへのリンクの文言（入力済みの人向け）", L.formLink),
     notes: lines("補足", { min: 0, max: L.heroNotes, maxLength: L.heroNote }),
   }),
   forYou: z.object({
@@ -82,11 +70,6 @@ export const lpContentSchema = z.object({
       .array(z.object({ title: text("手順の見出し", L.stepTitle), body: text("手順の説明", L.stepBody) }))
       .min(1, "手順を1つ以上入力してください")
       .max(L.steps, `手順は${L.steps}つまでです`),
-  }),
-  entry: z.object({
-    title: text("見出し", L.sectionTitle),
-    body: text("説明", L.entryBody),
-    points: lines("補足", { min: 0, max: L.entryPoints, maxLength: L.entryPoint }),
   }),
   faq: z.object({
     title: text("見出し", L.sectionTitle),
