@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { businessHoursSchema, WEEKDAY_LABEL, WEEKDAYS, type BusinessHours } from "@/lib/business-hours";
 import { orpc } from "@/lib/orpc/client";
 import { cn } from "@/lib/utils";
 import { PANEL_LIMITS, type TemplateDef, type TemplateMap } from "@/server/line/templates";
@@ -60,12 +61,16 @@ export function LineAutoReplyEditor({
   initial,
   initialPanel,
   defaultPanel,
+  initialHours,
+  now,
   configured,
 }: {
   defs: TemplateDef[];
   initial: TemplateMap;
   initialPanel: FormPanel;
   defaultPanel: FormPanel;
+  initialHours: BusinessHours;
+  now: { open: boolean; holiday: string | null };
   configured: { channel: boolean; webhookUrl: string };
 }) {
   const router = useRouter();
@@ -73,19 +78,25 @@ export function LineAutoReplyEditor({
   const [values, setValues] = useState(initial);
   const [savedPanel, setSavedPanel] = useState(initialPanel);
   const [panel, setPanel] = useState(initialPanel);
+  const [savedHours, setSavedHours] = useState(initialHours);
+  const [hours, setHours] = useState(initialHours);
   const [showErrors, setShowErrors] = useState(false);
 
   const panelDirty = JSON.stringify(panel) !== JSON.stringify(savedPanel);
-  const isDirty = JSON.stringify(values) !== JSON.stringify(saved) || panelDirty;
+  const hoursDirty = JSON.stringify(hours) !== JSON.stringify(savedHours);
+  const isDirty = JSON.stringify(values) !== JSON.stringify(saved) || panelDirty || hoursDirty;
   const errors = validate(defs, values);
   const panelErrors = validatePanel(panel);
-  const hasErrors = Object.keys(errors).length > 0 || Object.keys(panelErrors).length > 0;
+  const hoursResult = businessHoursSchema.safeParse(hours);
+  const hoursError = hoursResult.success ? undefined : hoursResult.error.issues[0]?.message;
+  const hasErrors = Object.keys(errors).length > 0 || Object.keys(panelErrors).length > 0 || !!hoursError;
 
   const save = useMutation(
     orpc.line.save.mutationOptions({
       onSuccess: () => {
         setSaved(values);
         setSavedPanel(panel);
+        setSavedHours(hours);
         router.refresh();
       },
     }),
@@ -110,7 +121,11 @@ export function LineAutoReplyEditor({
         .filter((d) => JSON.stringify(values[d.key]) !== JSON.stringify(saved[d.key]))
         .map((d) => [d.key, values[d.key].map((m) => m.trim())]),
     );
-    save.mutate({ templates: changed, panel: panelDirty ? trimPanel(panel) : undefined });
+    save.mutate({
+      templates: changed,
+      panel: panelDirty ? trimPanel(panel) : undefined,
+      businessHours: hoursDirty ? hours : undefined,
+    });
   }
 
   // シミュレーターには、エラーの無い場面の編集中の文面を渡す
@@ -146,6 +161,7 @@ export function LineAutoReplyEditor({
           onClick={() => {
             setValues(saved);
             setPanel(savedPanel);
+            setHours(savedHours);
             setShowErrors(false);
           }}
         >
@@ -159,6 +175,14 @@ export function LineAutoReplyEditor({
       <div className="grid flex-1 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="flex min-w-0 flex-col gap-8 p-4 md:p-6">
           <SetupNotice configured={configured} />
+
+          <HoursEditor
+            hours={hours}
+            now={now}
+            dirty={hoursDirty}
+            error={showErrors ? hoursError : undefined}
+            onChange={setHours}
+          />
 
           <PanelEditor
             panel={panel}
@@ -319,6 +343,7 @@ type ChatItem = { from: "user"; text: string } | { from: "bot"; message: OutMess
 
 function Simulator({ templates, panel }: { templates: TemplateMap; panel?: FormPanel }) {
   const [chat, setChat] = useState<ChatItem[]>([]);
+  const [hoursMode, setHoursMode] = useState<"auto" | "open" | "closed">("auto");
   const [state, setState] = useState<string | null>(null);
   const [text, setText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -351,7 +376,7 @@ function Simulator({ templates, panel }: { templates: TemplateMap; panel?: FormP
   type SimInput = Parameters<typeof simulate.mutate>[0]["input"];
   function send(item: ChatItem | null, input: SimInput) {
     if (item) setChat((prev) => [...prev, item]);
-    simulate.mutate({ input, templates, panel });
+    simulate.mutate({ input, templates, panel, businessHours: hoursMode === "auto" ? undefined : hoursMode });
   }
 
   const busy = simulate.isPending || reset.isPending;
@@ -360,11 +385,21 @@ function Simulator({ templates, panel }: { templates: TemplateMap; panel?: FormP
     <div className="flex h-full flex-col overflow-hidden rounded-2xl border bg-background">
       <div className="flex items-center gap-2 border-b px-4 py-2.5">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">シミュレーター</p>
+          <p className="text-sm font-semibold whitespace-nowrap">シミュレーター</p>
           <p className="truncate text-xs text-muted-foreground">
             状態: {state ? (STATE_LABEL[state] ?? state) : "未開始"}（登録者は作られません）
           </p>
         </div>
+        <select
+          aria-label="営業時間内・外のどちらとして試すか"
+          value={hoursMode}
+          onChange={(e) => setHoursMode(e.target.value as typeof hoursMode)}
+          className="h-8 rounded-md border bg-background px-2 text-xs"
+        >
+          <option value="auto">今の時刻で判定</option>
+          <option value="open">営業時間内として</option>
+          <option value="closed">営業時間外として</option>
+        </select>
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => reset.mutate({})}>
           リセット
         </Button>
@@ -563,6 +598,86 @@ function PanelEditor({
           <span className="text-xs text-muted-foreground">表示の目安</span>
           <PanelPreview panel={panel} />
         </div>
+      </div>
+    </section>
+  );
+}
+
+function HoursEditor({
+  hours,
+  now,
+  dirty,
+  error,
+  onChange,
+}: {
+  hours: BusinessHours;
+  now: { open: boolean; holiday: string | null };
+  dirty: boolean;
+  error?: string;
+  onChange: (hours: BusinessHours) => void;
+}) {
+  const setDay = (key: (typeof WEEKDAYS)[number], patch: Partial<BusinessHours["days"]["mon"]>) =>
+    onChange({ ...hours, days: { ...hours.days, [key]: { ...hours.days[key], ...patch } } });
+  return (
+    <section className="flex flex-col gap-3">
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          営業時間
+          {dirty && <span className="size-1.5 rounded-full bg-amber-500" title="未保存の変更" />}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          フォームに回答済みの人からのメッセージは、営業時間外だけ自動で返信します（営業時間内は担当者が返信）。
+          いまは
+          <span className={cn("mx-1 font-medium", now.open ? "text-[#05873a]" : "text-amber-700")}>
+            {now.open ? "営業時間内" : "営業時間外"}
+          </span>
+          です{now.holiday && `（今日は祝日: ${now.holiday}）`}。保存済みの設定での判定です。
+        </p>
+      </div>
+      <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+        {WEEKDAYS.map((key) => {
+          const day = hours.days[key];
+          return (
+            <div key={key} className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="w-6 font-medium">{WEEKDAY_LABEL[key]}</span>
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" className="size-4" checked={day.open} onChange={(e) => setDay(key, { open: e.target.checked })} />
+                営業
+              </label>
+              {day.open ? (
+                <span className="flex items-center gap-1.5">
+                  <Input
+                    type="time"
+                    aria-label={`${WEEKDAY_LABEL[key]}曜の開始`}
+                    value={day.start}
+                    onChange={(e) => setDay(key, { start: e.target.value })}
+                    className="h-8 w-28"
+                  />
+                  〜
+                  <Input
+                    type="time"
+                    aria-label={`${WEEKDAY_LABEL[key]}曜の終了`}
+                    value={day.end}
+                    onChange={(e) => setDay(key, { end: e.target.value })}
+                    className="h-8 w-28"
+                  />
+                </span>
+              ) : (
+                <span className="text-muted-foreground">休み</span>
+              )}
+            </div>
+          );
+        })}
+        <label className="mt-2 flex items-center gap-2 border-t pt-3 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={hours.closedOnHolidays}
+            onChange={(e) => onChange({ ...hours, closedOnHolidays: e.target.checked })}
+          />
+          祝日は休み（日本の祝日・振替休日）
+        </label>
+        {error && <p className="text-sm text-destructive">{error}</p>}
       </div>
     </section>
   );

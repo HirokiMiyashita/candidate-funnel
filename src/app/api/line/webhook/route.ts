@@ -1,3 +1,4 @@
+import { isOpenNow } from "@/server/business-hours";
 import { handleLineInput } from "@/server/line/flow";
 import { replyLineMessages, toFlowInput, verifyLineSignature, type LineWebhookEvent } from "@/server/line/api";
 import { recordOutgoing, recordUnsent } from "@/server/line/messages";
@@ -27,7 +28,8 @@ export async function POST(request: Request) {
     return new Response("Bad request", { status: 400 });
   }
 
-  const { templates, panel } = await loadLineSettings();
+  const { templates, panel, businessHours } = await loadLineSettings();
+  const isBusinessHours = isOpenNow(businessHours);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(request.url).origin;
 
   // LINE の「Verify」ボタンは events が空で届く → 200 を返すだけ
@@ -42,7 +44,7 @@ export async function POST(request: Request) {
 
     try {
       const replies = await handleLineInput(
-        { store: createLineStore(lineUserId, { accessToken }), templates, panel, siteUrl },
+        { store: createLineStore(lineUserId, { accessToken }), templates, panel, siteUrl, isBusinessHours },
         input,
       );
       if (event.replyToken && (await replyLineMessages(event.replyToken, replies, accessToken))) {

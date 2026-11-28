@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { loadBusinessHours } from "@/server/business-hours";
 import { generateEditToken, hashEditToken } from "@/server/entry/token";
 import { fetchLineProfile } from "./api";
 import { recordIncoming } from "./messages";
@@ -116,12 +117,13 @@ export function createLineStore(
   };
 }
 
-/** 自動返信の文面とフォームのパネル（DB の内容と初期値をまとめたもの） */
+/** 自動返信の文面・フォームのパネル・営業時間（DB の内容と初期値をまとめたもの） */
 export async function loadLineSettings() {
   const db = createAdminClient();
-  const [templates, panel] = await Promise.all([
+  const [templates, panel, businessHours] = await Promise.all([
     db.from("line_message_templates").select("key, messages"),
     db.from("app_settings").select("value").eq("key", "line_form_panel").maybeSingle<{ value: unknown }>(),
+    loadBusinessHours(),
   ]);
   if (templates.error) console.error(templates.error);
   if (panel.error) console.error(panel.error);
@@ -129,5 +131,6 @@ export async function loadLineSettings() {
     templateRows: (templates.data ?? []) as { key: string; messages: unknown }[],
     templates: resolveTemplates((templates.data ?? []) as { key: string; messages: unknown }[]),
     panel: parseFormPanel(panel.data?.value),
+    businessHours,
   };
 }

@@ -6,7 +6,7 @@ import type { FlowInput, FormPanel, IncomingLineMessage, LineState, OutMessage }
  *   友だち追加 → 登録者を作る（フォーム未回答）→ あいさつ＋フォームのパネル
  *              （回答済みの人がブロック解除・追加し直した場合は、パネルなしの文面）
  *   ブロック → line_users.followed = false（管理画面で「ブロック中」と表示）
- *   メッセージ → 「要対応」にする → 未回答ならフォームのパネルをもう一度 / 回答済みなら受付の返信
+ *   メッセージ → 「要対応」にする → 未回答ならフォームのパネルをもう一度 / 回答済みなら営業時間外だけ自動返信
  *   フォームの回答 → 回答済みにする → お礼のメッセージ（プッシュ）
  */
 
@@ -34,6 +34,8 @@ export type FlowContext = {
   panel: FormPanel;
   /** フォームのリンクに使うサイトの URL */
   siteUrl: string;
+  /** いまが営業時間内か（営業時間内は回答済みの人へ自動返信しない） */
+  isBusinessHours: boolean;
 };
 
 function texts(ctx: FlowContext, key: string): OutMessage[] {
@@ -78,7 +80,8 @@ async function decide(ctx: FlowContext, user: LineUserState, input: FlowInput): 
       // 友だち追加のイベントを受け取る前からの人でも登録者を用意しておく
       await ctx.store.ensureCandidate({ refreshProfile: false });
       await ctx.store.recordIncomingMessage(input.kind === "text" ? input.message : undefined);
-      if (user.state === "answered") return texts(ctx, "answered_message");
+      // 回答済みの人: 営業時間内は担当者が返信するので自動返信しない。営業時間外だけ自動返信
+      if (user.state === "answered") return ctx.isBusinessHours ? [] : texts(ctx, "after_hours_message");
       const reminder = texts(ctx, "form_reminder");
       return reminder.length > 0 ? [...reminder, await formPanel(ctx)] : [];
     }

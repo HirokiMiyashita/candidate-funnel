@@ -16,6 +16,7 @@ import { handleLineInput } from "@/server/line/flow";
 import { recordOutgoing } from "@/server/line/messages";
 import { createLineStore, loadLineSettings } from "@/server/line/store";
 import { getSiteOrigin } from "@/server/admin-auth";
+import { isOpenNow } from "@/server/business-hours";
 import { authedProcedure, publicProcedure } from "../base";
 
 async function loadConfig(): Promise<EntryFormConfig> {
@@ -140,13 +141,14 @@ export const entryRouter = {
     // 初めての回答なら LINE でお礼を送る（失敗しても回答は保存済み）
     const accessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
     try {
-      const { templates, panel } = await loadLineSettings();
+      const { templates, panel, businessHours } = await loadLineSettings();
       const messages = await handleLineInput(
         {
           store: createLineStore(data.line_user_id, { accessToken }),
           templates,
           panel,
           siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? (await getSiteOrigin()),
+          isBusinessHours: isOpenNow(businessHours),
         },
         { kind: "form_submitted", first: data.result === "created" },
       );

@@ -180,8 +180,9 @@ npx shadcn@latest add <component> # shadcn/ui コンポーネント追加
 - **Webhook**: `POST /api/line/webhook`（署名を確認）。LINE Developers の Messaging API 設定に `https://<ドメイン>/api/line/webhook` を登録し、Webhook の利用をオン
 - **環境変数**: `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`（サーバー専用）。任意で `LINE_BOT_USER_ID`
 - **LINE Official Account Manager**: 応答設定の「あいさつメッセージ」「応答メッセージ」はオフ（二重送信を防ぐ）。「チャット」と「Webhook」はオン（チャットがオンでないと管理画面から既読を付けられない）
-- **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面（友だち追加・未回答の人からのメッセージ・回答直後・回答済みの人からのメッセージ）と、フォームのパネル（画像の URL・見出し・説明・ボタンの文言）を編集できる
-- **シミュレーター**: 同じ画面の右側。本番と同じ処理で会話を試せる（登録者は作らない。パネルのリンクは本物のトークンではない）
+- **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面（友だち追加・未回答の人からのメッセージ・回答直後・回答済みの人の追加し直し・営業時間外のメッセージ）と、フォームのパネル（画像の URL・見出し・説明・ボタンの文言）、営業時間を編集できる
+- **営業時間**: 曜日ごとの開始・終了（JST）と「祝日は休み」（日本の祝日は `@holiday-jp/holiday_jp` で判定）。フォーム回答済みの人からのメッセージは、営業時間外だけ自動返信し、営業時間内は自動返信しない（担当者が返信する）。未回答の人へのフォームの案内は時間に関係なく送る。`app_settings` の `business_hours`、判定は `src/lib/business-hours.ts` / `src/server/business-hours.ts`
+- **シミュレーター**: 同じ画面の右側。本番と同じ処理で会話を試せる（登録者は作らない。パネルのリンクは本物のトークンではない）。営業時間内・外のどちらとして試すかを選べる
 - **送信数**: 返信（Reply API）は無料。フォーム回答直後のお礼は Push API なので、LINE の月の無料メッセージ数に含まれる
 - **会話の状態**: `public.line_users`（フォーム未回答 / 回答済み）。文面は `public.line_message_templates`、パネルは `public.app_settings`、場面の定義と初期値は `src/server/line/templates.ts`、流れは `src/server/line/flow.ts`
 

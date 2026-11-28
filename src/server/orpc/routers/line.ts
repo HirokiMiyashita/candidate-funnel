@@ -11,7 +11,9 @@ import {
   resolveTemplates,
   templateMapSchema,
 } from "@/server/line/templates";
+import { businessHoursSchema, parseBusinessHours } from "@/lib/business-hours";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { holidayName, isOpenNow } from "@/server/business-hours";
 import { authedProcedure } from "../base";
 
 const flowInputSchema = z.discriminatedUnion("kind", [
@@ -31,19 +33,24 @@ async function siteUrl() {
 /** 管理画面向け: LINE の自動返信の文面・フォームのパネルとシミュレーター（メンバーのみ） */
 export const lineRouter = {
   templates: authedProcedure.handler(async ({ context }) => {
-    const [templates, panel] = await Promise.all([
+    const [templates, panel, hours] = await Promise.all([
       context.supabase.from("line_message_templates").select("key, messages"),
       context.supabase.from("app_settings").select("value").eq("key", "line_form_panel").maybeSingle<{ value: unknown }>(),
+      context.supabase.from("app_settings").select("value").eq("key", "business_hours").maybeSingle<{ value: unknown }>(),
     ]);
-    if (templates.error || panel.error) {
-      console.error(templates.error ?? panel.error);
+    if (templates.error || panel.error || hours.error) {
+      console.error(templates.error ?? panel.error ?? hours.error);
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
+    const businessHours = parseBusinessHours(hours.data?.value);
     return {
       defs: LINE_TEMPLATE_DEFS,
       values: resolveTemplates((templates.data ?? []) as { key: string; messages: unknown }[]),
       panel: parseFormPanel(panel.data?.value),
       defaultPanel: DEFAULT_FORM_PANEL,
+      businessHours,
+      /** いまの状態（画面に表示する目安。保存済みの営業時間で判定） */
+      now: { open: isOpenNow(businessHours), holiday: holidayName() },
       configured: {
         channel: Boolean(process.env.LINE_CHANNEL_SECRET && process.env.LINE_CHANNEL_ACCESS_TOKEN),
         webhookUrl: `${await siteUrl()}/api/line/webhook`,
@@ -52,7 +59,13 @@ export const lineRouter = {
   }),
 
   save: authedProcedure
-    .input(z.object({ templates: templateMapSchema, panel: formPanelSchema.optional() }))
+    .input(
+      z.object({
+        templates: templateMapSchema,
+        panel: formPanelSchema.optional(),
+        businessHours: businessHoursSchema.optional(),
+      }),
+    )
     .handler(async ({ input, context }) => {
       const rows = Object.entries(input.templates).map(([key, messages]) => ({
         key,
@@ -75,6 +88,15 @@ export const lineRouter = {
           throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "保存できませんでした" });
         }
       }
+      if (input.businessHours) {
+        const { error } = await context.supabase
+          .from("app_settings")
+          .upsert({ key: "business_hours", value: input.businessHours, updated_by: context.user.id });
+        if (error) {
+          console.error(error);
+          throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "保存できませんでした" });
+        }
+      }
       return { ok: true };
     }),
 
@@ -88,6 +110,8 @@ export const lineRouter = {
         input: flowInputSchema,
         templates: templateMapSchema.optional(),
         panel: formPanelSchema.optional(),
+        /** 営業時間内・外のどちらとして試すか（省略時は保存済みの営業時間で判定） */
+        businessHours: z.enum(["open", "closed"]).optional(),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -103,7 +127,13 @@ export const lineRouter = {
           ? { kind: "form_submitted" as const, first: (await store.getUser())?.state !== "answered" }
           : input.input;
       const replies = await handleLineInput(
-        { store, templates, panel: input.panel ?? saved.panel, siteUrl: await siteUrl() },
+        {
+          store,
+          templates,
+          panel: input.panel ?? saved.panel,
+          siteUrl: await siteUrl(),
+          isBusinessHours: input.businessHours ? input.businessHours === "open" : isOpenNow(saved.businessHours),
+        },
         flowInput,
       );
       const { data } = await createAdminClient()
