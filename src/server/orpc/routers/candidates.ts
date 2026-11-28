@@ -104,7 +104,7 @@ export const candidatesRouter = {
       let query = context.supabase
         .from("candidates")
         .select(
-          `${CANDIDATE_COLUMNS}, ${lineUsers}, applications (id, channel, created_at, utm_source, utm_medium, utm_campaign)`,
+          `${CANDIDATE_COLUMNS}, ${lineUsers}, applications (id, channel, created_at, utm_source, utm_medium, utm_campaign), candidate_notes (count)`,
         )
         // 要対応の人（古い順）を先頭に、それ以外は新しい順
         .order("awaiting_reply_since", { ascending: true, nullsFirst: false })
@@ -140,23 +140,7 @@ export const candidatesRouter = {
         console.error(error);
         throw new ORPCError("INTERNAL_SERVER_ERROR");
       }
-      const rows = (data ?? []) as unknown as CandidateRow[];
-
-      // メモの件数
-      const noteCounts = new Map<string, number>();
-      if (rows.length > 0) {
-        const { data: notes, error: noteError } = await context.supabase
-          .from("candidate_notes")
-          .select("candidate_id")
-          .in(
-            "candidate_id",
-            rows.map((r) => r.id),
-          );
-        if (noteError) console.error(noteError);
-        for (const n of (notes ?? []) as { candidate_id: string }[]) {
-          noteCounts.set(n.candidate_id, (noteCounts.get(n.candidate_id) ?? 0) + 1);
-        }
-      }
+      const rows = (data ?? []) as unknown as (CandidateRow & { candidate_notes: { count: number }[] })[];
 
       return {
         /** 要対応の人数（絞り込みに関係なく全体） */
@@ -167,7 +151,8 @@ export const candidatesRouter = {
             ...baseFields(r, chatUrl),
             applicationCount: apps.length,
             firstCampaign: apps.at(-1)?.campaign ?? null,
-            noteCount: noteCounts.get(r.id) ?? 0,
+            // メモの件数（一覧と同じ問い合わせで数える）
+            noteCount: r.candidate_notes?.[0]?.count ?? 0,
           };
         }),
       };
@@ -175,7 +160,8 @@ export const candidatesRouter = {
 
   /** 右パネル用: その人の情報・フォームの回答・応募の履歴・メモ */
   detail: authedProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
-    const [{ data, error }, chatUrl] = await Promise.all([
+    // どれも登録者の ID だけで取れるので、まとめて同時に問い合わせる（DB との往復を 1 回分にする）
+    const [{ data, error }, chatUrl, noteRes, memberRes, answerRes] = await Promise.all([
       context.supabase
         .from("candidates")
         .select(
@@ -184,26 +170,17 @@ export const candidatesRouter = {
         .eq("id", input.id)
         .maybeSingle(),
       chatUrlBuilder(),
-    ]);
-    if (error) {
-      console.error(error);
-      throw new ORPCError("INTERNAL_SERVER_ERROR");
-    }
-    if (!data) throw new ORPCError("NOT_FOUND");
-    const c = data as unknown as CandidateRow;
-
-    const [noteRes, memberRes, answerRes] = await Promise.all([
       context.supabase
         .from("candidate_notes")
         .select("id, application_id, body, author_id, created_at")
-        .eq("candidate_id", c.id)
+        .eq("candidate_id", input.id)
         .order("created_at", { ascending: false }),
       context.supabase.from("admin_members").select("user_id, email"),
       // 最新のフォームの回答
       context.supabase
         .from("applications")
         .select("id, created_at, updated_at, interview_at_1, interview_at_2, answers")
-        .eq("candidate_id", c.id)
+        .eq("candidate_id", input.id)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle<{
@@ -215,6 +192,12 @@ export const candidatesRouter = {
           answers: unknown;
         }>(),
     ]);
+    if (error) {
+      console.error(error);
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    if (!data) throw new ORPCError("NOT_FOUND");
+    const c = data as unknown as CandidateRow;
     for (const res of [noteRes, memberRes, answerRes]) if (res.error) console.error(res.error);
     const emails = new Map(
       ((memberRes.data ?? []) as { user_id: string; email: string }[]).map((m) => [m.user_id, m.email]),

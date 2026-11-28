@@ -17,6 +17,8 @@ import { StatusSelect } from "./status-select";
 
 type FormFilter = "answered" | "unanswered";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** 登録者一覧（管理画面のトップ）。LINE で友だち追加した人・フォームに回答した人を 1 人ずつ表示する */
 export default async function CandidatesPage({
   searchParams,
@@ -30,15 +32,29 @@ export default async function CandidatesPage({
   const needsReply = params.reply === "1";
   const blocked = params.line === "blocked";
 
-  const statuses = await api.statuses.list();
-  const current = statuses.find((s) => s.id === params.status);
-  const { candidates, needsReplyCount } = await api.candidates.list({
+  // ステータス・一覧・右パネルの詳細は互いに待つ必要がないので、同時に問い合わせる
+  const statusParam = params.status && UUID.test(params.status) ? params.status : undefined;
+  const listInput = {
     q,
     form,
-    statusId: current?.id,
+    statusId: statusParam,
     needsReply: needsReply || undefined,
     blocked: blocked || undefined,
-  });
+  };
+  const [statuses, listResult, detail] = await Promise.all([
+    api.statuses.list(),
+    api.candidates.list(listInput),
+    params.candidate && UUID.test(params.candidate)
+      ? api.candidates.detail({ id: params.candidate }).catch((e) => {
+          if (e instanceof ORPCError && e.code === "NOT_FOUND") return null;
+          throw e;
+        })
+      : null,
+  ]);
+  const current = statuses.find((s) => s.id === statusParam);
+  // 存在しないステータスが指定されていた場合は「すべて」で取り直す（古いリンクなど。めったに起きない）
+  const { candidates, needsReplyCount } =
+    statusParam && !current ? await api.candidates.list({ ...listInput, statusId: undefined }) : listResult;
   const options = statuses.map(({ id, name, color }) => ({ id, name, color }));
   const total = statuses.reduce((sum, s) => sum + s.usage, 0);
 
@@ -58,15 +74,6 @@ export default async function CandidatesPage({
   const listHref = buildHref({});
   const hrefFor = (candidateId: string) => buildHref({ candidate: candidateId });
   const filtered = Boolean(q || form || blocked || current || needsReply);
-
-  let detail: Awaited<ReturnType<typeof api.candidates.detail>> | null = null;
-  if (params.candidate && /^[0-9a-f-]{36}$/i.test(params.candidate)) {
-    try {
-      detail = await api.candidates.detail({ id: params.candidate });
-    } catch (e) {
-      if (!(e instanceof ORPCError && e.code === "NOT_FOUND")) throw e;
-    }
-  }
 
   return (
     <div className="flex flex-col gap-5">

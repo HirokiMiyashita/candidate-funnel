@@ -1,10 +1,15 @@
 import "server-only";
 import { headers } from "next/headers";
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-/** ログイン中のユーザーと、管理画面のメンバーかどうか */
-export async function getAdminSession() {
+/**
+ * ログイン中のユーザーと、管理画面のメンバーかどうか。
+ * 1 回のページ表示の中では結果を使い回す（React の cache）。レイアウトと、ページから呼ぶ oRPC の
+ * プロシージャごとに確認し直すと、DB との往復がそのたびに増えるため
+ */
+export const getAdminSession = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -14,7 +19,7 @@ export async function getAdminSession() {
   const { data: isMember, error } = await supabase.rpc("is_admin_member");
   if (error) console.error(error);
   return { user, isMember: isMember === true } as const;
-}
+});
 
 /** 招待メールなどのリンクに使うサイトの URL */
 export async function getSiteOrigin() {

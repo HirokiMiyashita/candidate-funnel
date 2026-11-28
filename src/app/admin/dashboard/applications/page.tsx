@@ -17,10 +17,21 @@ export default async function ApplicationsPage({
   searchParams: Promise<{ source?: string; application?: string }>;
 }) {
   const { source, application } = await searchParams;
-  const [statuses, campaigns] = await Promise.all([api.statuses.list(), api.applications.campaigns()]);
-  // 存在しない流入元が指定された場合は「すべて」
+  // ステータス・流入元の選択肢・一覧・右パネルの詳細は互いに待つ必要がないので、同時に問い合わせる
+  const [statuses, campaigns, listResult, detail] = await Promise.all([
+    api.statuses.list(),
+    api.applications.campaigns(),
+    api.applications.list({ campaign: source && source.length <= 800 ? source : undefined }),
+    application && /^[0-9a-f-]{36}$/i.test(application)
+      ? api.applications.detail({ id: application }).catch((e) => {
+          if (e instanceof ORPCError && e.code === "NOT_FOUND") return null;
+          throw e;
+        })
+      : null,
+  ]);
+  // 存在しない流入元が指定された場合は「すべて」で取り直す（古いリンクなど。めったに起きない）
   const currentSource = campaigns.find((c) => c.key === source);
-  const applications = await api.applications.list({ campaign: currentSource?.key });
+  const applications = source && !currentSource ? await api.applications.list({}) : listResult;
   const options = statuses.map(({ id, name, color }) => ({ id, name, color }));
   const basePath = adminPath("/dashboard/applications");
 
@@ -38,16 +49,6 @@ export default async function ApplicationsPage({
     ["", buildHref({ source: null })],
     ...campaigns.map((c) => [c.key, buildHref({ source: c.key })]),
   ]);
-
-  // 右パネル（?application=<id>）
-  let detail: Awaited<ReturnType<typeof api.applications.detail>> | null = null;
-  if (application && /^[0-9a-f-]{36}$/i.test(application)) {
-    try {
-      detail = await api.applications.detail({ id: application });
-    } catch (e) {
-      if (!(e instanceof ORPCError && e.code === "NOT_FOUND")) throw e;
-    }
-  }
 
   return (
     <div className="flex flex-col gap-5">
