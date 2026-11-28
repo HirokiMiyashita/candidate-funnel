@@ -5,7 +5,7 @@ import { candidateName } from "@/lib/candidate-display";
 import { ageFromBirthDate, formatDate, formatJstDateTime } from "@/lib/entry/datetime";
 import type { api } from "@/lib/orpc/server";
 import { prefectureName } from "@/lib/prefectures";
-import { LineChatLink, NeedsReply } from "./line-actions";
+import { BlockedBadge, LineChatLink, NeedsReply } from "./line-actions";
 import { NoteDeleteButton, NoteForm } from "./note-form";
 import { PanelClose } from "./panel-close";
 import { StatusSelect } from "./status-select";
@@ -60,6 +60,12 @@ export function CandidatePanel({
                       <span className="text-muted-foreground">（最後のメッセージ: {formatJstDateTime(c.lastMessageAt)}）</span>
                     )}
                   </span>
+                  {c.lineBlocked && (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <BlockedBadge blocked />
+                      <span className="text-xs text-muted-foreground">メッセージを送っても届きません</span>
+                    </span>
+                  )}
                   <NeedsReply candidateId={c.id} since={c.awaitingReplySince} />
                   <LineChatLink url={c.lineChatUrl} size="md" />
                   {!c.lineChatUrl && (

@@ -4,6 +4,8 @@ import type { FlowInput, FormPanel, LineState, OutMessage } from "./types";
 /**
  * LINE の会話の流れ:
  *   友だち追加 → 登録者を作る（フォーム未回答）→ あいさつ＋フォームのパネル
+ *              （回答済みの人がブロック解除・追加し直した場合は、パネルなしの文面）
+ *   ブロック → line_users.followed = false（管理画面で「ブロック中」と表示）
  *   メッセージ → 「要対応」にする → 未回答ならフォームのパネルをもう一度 / 回答済みなら受付の返信
  *   フォームの回答 → 回答済みにする → お礼のメッセージ（プッシュ）
  */
@@ -63,6 +65,8 @@ async function decide(ctx: FlowContext, user: LineUserState, input: FlowInput): 
     case "follow":
       user.followed = true;
       await ctx.store.ensureCandidate({ refreshProfile: true });
+      // ブロック解除・追加し直しでも同じ LINE ユーザー ID で届く。回答済みの人にはフォームを案内しない
+      if (user.state === "answered") return texts(ctx, "refollow_answered");
       return [...texts(ctx, "follow"), await formPanel(ctx)];
 
     case "form_submitted":

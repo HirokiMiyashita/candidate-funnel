@@ -12,7 +12,7 @@ import { statusColorClass } from "@/lib/status-colors";
 import { CandidatePanel } from "./candidate-panel";
 import { ClickableCard, ClickableRow } from "./clickable-row";
 import { FilterChip } from "./filter-chip";
-import { AutoRefresh, LineChatLink, NeedsReply } from "./line-actions";
+import { AutoRefresh, BlockedBadge, LineChatLink, NeedsReply } from "./line-actions";
 import { StatusSelect } from "./status-select";
 
 type FormFilter = "answered" | "unanswered";
@@ -21,13 +21,14 @@ type FormFilter = "answered" | "unanswered";
 export default async function CandidatesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; form?: string; reply?: string; candidate?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; form?: string; line?: string; reply?: string; candidate?: string }>;
 }) {
   const params = await searchParams;
   const q = params.q?.trim().slice(0, 100) || undefined;
   const form: FormFilter | undefined =
     params.form === "answered" || params.form === "unanswered" ? params.form : undefined;
   const needsReply = params.reply === "1";
+  const blocked = params.line === "blocked";
 
   const statuses = await api.statuses.list();
   const current = statuses.find((s) => s.id === params.status);
@@ -36,6 +37,7 @@ export default async function CandidatesPage({
     form,
     statusId: current?.id,
     needsReply: needsReply || undefined,
+    blocked: blocked || undefined,
   });
   const options = statuses.map(({ id, name, color }) => ({ id, name, color }));
   const total = statuses.reduce((sum, s) => sum + s.usage, 0);
@@ -46,6 +48,7 @@ export default async function CandidatesPage({
     const p = new URLSearchParams();
     if (q) p.set("q", q);
     if (form) p.set("form", form);
+    if (blocked) p.set("line", "blocked");
     const st = next.status === undefined ? current?.id : next.status;
     if (st) p.set("status", st);
     if (next.reply ?? needsReply) p.set("reply", "1");
@@ -54,7 +57,7 @@ export default async function CandidatesPage({
   };
   const listHref = buildHref({});
   const hrefFor = (candidateId: string) => buildHref({ candidate: candidateId });
-  const filtered = Boolean(q || form || current || needsReply);
+  const filtered = Boolean(q || form || blocked || current || needsReply);
 
   let detail: Awaited<ReturnType<typeof api.candidates.detail>> | null = null;
   if (params.candidate && /^[0-9a-f-]{36}$/i.test(params.candidate)) {
@@ -124,6 +127,10 @@ export default async function CandidatesPage({
           <option value="answered">フォーム回答済み</option>
           <option value="unanswered">フォーム未回答</option>
         </NativeSelect>
+        <NativeSelect name="line" defaultValue={blocked ? "blocked" : ""} aria-label="LINE のブロック" className="w-auto flex-1 sm:w-40 sm:flex-none">
+          <option value="">LINE: すべて</option>
+          <option value="blocked">ブロック中のみ</option>
+        </NativeSelect>
         <Button type="submit" variant="outline">
           検索
         </Button>
@@ -168,8 +175,9 @@ export default async function CandidatesPage({
                       options={options}
                     />
                   </div>
-                  {(c.awaitingReplySince || c.lineChatUrl) && (
+                  {(c.awaitingReplySince || c.lineChatUrl || c.lineBlocked) && (
                     <div className="flex flex-wrap items-center gap-2">
+                      <BlockedBadge blocked={c.lineBlocked} />
                       <NeedsReply candidateId={c.id} since={c.awaitingReplySince} compact />
                       <LineChatLink url={c.lineChatUrl} />
                     </div>
@@ -235,6 +243,7 @@ export default async function CandidatesPage({
                       </td>
                       <td className="px-3 py-2">
                         <span className="flex flex-wrap items-center gap-2">
+                          <BlockedBadge blocked={c.lineBlocked} />
                           <NeedsReply candidateId={c.id} since={c.awaitingReplySince} compact />
                           <LineChatLink url={c.lineChatUrl} />
                           {!c.lineLinked && <span className="text-muted-foreground">未連携</span>}

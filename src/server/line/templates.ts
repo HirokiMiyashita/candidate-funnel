@@ -27,7 +27,8 @@ export const LINE_TEMPLATE_DEFS: TemplateDef[] = [
     key: "follow",
     group: "unanswered",
     label: "友だち追加",
-    description: "友だち追加されたとき。文面のあとにフォームのパネルを送る（文面を空にするとパネルだけ）",
+    description:
+      "友だち追加されたとき（フォーム未回答の人。ブロック解除・追加し直しを含む）。文面のあとにフォームのパネルを送る（文面を空にするとパネルだけ）",
     withPanel: true,
     allowEmpty: true,
     defaults: ["友だち追加ありがとうございます！", "面談のご希望をお聞きするため、下のフォームからご回答をお願いします。"],
@@ -50,6 +51,15 @@ export const LINE_TEMPLATE_DEFS: TemplateDef[] = [
     description: "フォームに初めて回答したとき（回答を変更したときは送らない）。空にすると送らない",
     allowEmpty: true,
     defaults: ["ご回答ありがとうございます！", "18時間以内に、こちらの LINE から担当者がご連絡します。"],
+  },
+  {
+    key: "refollow_answered",
+    group: "answered",
+    label: "回答済みの人の友だち追加し直し",
+    description:
+      "フォームに回答済みの人が、ブロックを解除した・削除後に追加し直したとき（フォームのパネルは付けない）。空にすると送らない",
+    allowEmpty: true,
+    defaults: ["また友だち追加いただき、ありがとうございます。", "ご用件はこちらのトークでお送りください。担当者からご連絡します。"],
   },
   {
     key: "answered_message",

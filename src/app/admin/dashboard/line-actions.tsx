@@ -29,6 +29,19 @@ export function LineChatLink({ url, size = "sm" }: { url: string | null; size?: 
   );
 }
 
+/** LINE でブロックされている（メッセージは届かない。友だち追加し直すと自動で外れる） */
+export function BlockedBadge({ blocked }: { blocked: boolean }) {
+  if (!blocked) return null;
+  return (
+    <span
+      title="LINE でブロックされています。メッセージを送っても届きません（友だち追加し直すと自動で外れます）"
+      className="rounded-full bg-zinc-700 px-2 py-0.5 text-xs font-bold whitespace-nowrap text-white"
+    >
+      ブロック中
+    </span>
+  );
+}
+
 /** 要対応（LINE でメッセージが届いて未対応）の表示と「対応済みにする」ボタン */
 export function NeedsReply({
   candidateId,

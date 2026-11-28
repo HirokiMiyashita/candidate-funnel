@@ -31,6 +31,7 @@ type CandidateRow = {
   last_message_at: string | null;
   created_at: string;
   applications: ApplicationSummaryRow[];
+  line_users: { followed: boolean; is_simulator: boolean }[] | null;
 };
 
 const CANDIDATE_COLUMNS = `id, full_name, birth_date, phone, prefecture_code, line_user_id, line_linked_at, line_display_name,
@@ -70,6 +71,8 @@ function baseFields(r: CandidateRow, chatUrl: (id: string | null) => string | nu
     prefectureCode: r.prefecture_code,
     lineLinked: r.line_user_id !== null,
     lineChatUrl: chatUrl(r.line_user_id),
+    /** LINE でブロックされている（友だち追加し直すと解除） */
+    lineBlocked: (r.line_users ?? []).some((u) => !u.is_simulator && !u.followed),
     formAnsweredAt: r.form_answered_at,
     statusId: r.status_id,
     statusUpdatedAt: r.status_updated_at,
@@ -89,12 +92,18 @@ export const candidatesRouter = {
         form: z.enum(["answered", "unanswered"]).optional(),
         /** 要対応（LINE でメッセージが届いて未対応）の人だけ */
         needsReply: z.boolean().optional(),
+        /** LINE でブロックされている人だけ */
+        blocked: z.boolean().optional(),
       }),
     )
     .handler(async ({ input, context }) => {
+      // ブロック中で絞り込むときは line_users を必須の結合にする
+      const lineUsers = input.blocked ? "line_users!inner (followed, is_simulator)" : "line_users (followed, is_simulator)";
       let query = context.supabase
         .from("candidates")
-        .select(`${CANDIDATE_COLUMNS}, applications (id, channel, created_at, utm_source, utm_medium, utm_campaign)`)
+        .select(
+          `${CANDIDATE_COLUMNS}, ${lineUsers}, applications (id, channel, created_at, utm_source, utm_medium, utm_campaign)`,
+        )
         // 要対応の人（古い順）を先頭に、それ以外は新しい順
         .order("awaiting_reply_since", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: false })
@@ -104,6 +113,7 @@ export const candidatesRouter = {
       if (input.form === "answered") query = query.not("form_answered_at", "is", null);
       if (input.form === "unanswered") query = query.is("form_answered_at", null);
       if (input.needsReply) query = query.not("awaiting_reply_since", "is", null);
+      if (input.blocked) query = query.eq("line_users.followed", false).eq("line_users.is_simulator", false);
 
       if (input.q) {
         const name = sanitizeForIlike(input.q);
@@ -166,7 +176,9 @@ export const candidatesRouter = {
     const [{ data, error }, chatUrl] = await Promise.all([
       context.supabase
         .from("candidates")
-        .select(`${CANDIDATE_COLUMNS}, applications (id, channel, created_at, utm_source, utm_medium, utm_campaign)`)
+        .select(
+          `${CANDIDATE_COLUMNS}, line_users (followed, is_simulator), applications (id, channel, created_at, utm_source, utm_medium, utm_campaign)`,
+        )
         .eq("id", input.id)
         .maybeSingle(),
       chatUrlBuilder(),

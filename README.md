@@ -108,6 +108,7 @@ LP（LINE の友だち追加ボタンだけ）
 - **ステータス**: 登録者（人）ごとに付ける（`candidates.status_id`）。一覧の中で直接変更でき、上部のボタンでステータスごとに絞り込める。種類は「ステータスの編集」で追加・名前変更・色・並び順・削除・初期値の設定ができる（`public.application_statuses`）。新しい登録者には初期値が付く（DB のトリガー）。使われているステータスと初期値は削除できない。最後に変更した日時と変更者を `status_updated_at` / `status_updated_by` に記録
 - **フォーム未回答**: 友だち追加したがフォームに回答していない人は「フォーム未回答」と表示し、絞り込める
 - **要対応**: LINE でメッセージが届くと `awaiting_reply_since` に日時が入り「要対応」になる。LINE で返信したら「対応済みにする」を押す（LINE Official Account Manager の既読・返信は Messaging API で取得できないため、手動で解除する）
+- **ブロック中**: LINE でブロックされた人（`unfollow` イベント → `line_users.followed = false`）に「ブロック中」のバッジを付け、絞り込める。ブロック解除・削除後の追加し直しでは同じ LINE ユーザー ID で `follow` イベントが届くため、同じ登録者のまま（ステータス・メモ・回答も引き継ぐ）バッジが外れる。回答済みの人にはフォームのパネルを付けず「回答済みの人の友だち追加し直し」の文面を送る
 - **LINE で開く**: その人とのチャットを LINE Official Account Manager で開く（`https://chat.line.biz/<ボットのユーザー ID>/chat/<その人の LINE ユーザー ID>`）。ボットのユーザー ID は `LINE_BOT_USER_ID`、未設定なら Messaging API（`/v2/bot/info`）から取得する
 - **詳細パネル**: 行をクリックすると右にパネルが開く（`?candidate=<id>`、Esc で閉じる）。ステータス・LINE・その人の情報・フォームの回答・応募の記録・メモ
 - **応募一覧**（`/<ADMIN_PATH_SEGMENT>/dashboard/applications`）: フォームの回答と以前の LP のフォームからの応募を 1 件ずつ表示する記録用の一覧。流入元で絞り込める。メニューの下の方に置いている
