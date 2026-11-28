@@ -109,6 +109,8 @@ LP（LINE の友だち追加ボタンだけ）
 - **フォーム未回答**: 友だち追加したがフォームに回答していない人は「フォーム未回答」と表示し、絞り込める
 - **要対応**: LINE でメッセージが届くと `awaiting_reply_since` に日時が入り「要対応」になる。LINE で返信したら「対応済みにする」を押す（LINE Official Account Manager の既読・返信は Messaging API で取得できないため、手動で解除する）
 - **ブロック中**: LINE でブロックされた人（`unfollow` イベント → `line_users.followed = false`）に「ブロック中」のバッジを付け、絞り込める。ブロック解除・削除後の追加し直しでは同じ LINE ユーザー ID で `follow` イベントが届くため、同じ登録者のまま（ステータス・メモ・回答も引き継ぐ）バッジが外れる。回答済みの人にはフォームのパネルを付けず「回答済みの人の友だち追加し直し」の文面を送る
+- **LINE のトーク**: 詳細パネルで、その人とのやり取りを見て返信できる（`public.line_messages`。数秒ごとに新しいメッセージを確認）。受信は Webhook で、送信（自動返信・フォームのお礼・管理画面からの返信）は送ったときに保存する。LINE Official Account Manager のチャットから送ったメッセージは Webhook に届かないため記録されない（返信は管理画面に統一する）。管理画面からの返信は Push API のため、LINE の月の送信数に含まれる。返信すると要対応が外れる
+- **既読**: トークを開いている間、届いたメッセージに自動で既読を付ける（メッセージに付く `markAsReadToken` で `POST /v2/bot/chat/markAsRead`）。LINE Official Account Manager の応答設定で「チャット」をオンにしておく必要がある（オフだと自動で既読になる）。相手がこちらのメッセージを読んだかは Messaging API では取得できない
 - **LINE で開く**: その人とのチャットを LINE Official Account Manager で開く（`https://chat.line.biz/<ボットのユーザー ID>/chat/<その人の LINE ユーザー ID>`）。ボットのユーザー ID は `LINE_BOT_USER_ID`、未設定なら Messaging API（`/v2/bot/info`）から取得する
 - **詳細パネル**: 行をクリックすると右にパネルが開く（`?candidate=<id>`、Esc で閉じる）。ステータス・LINE・その人の情報・フォームの回答・応募の記録・メモ
 - **応募一覧**（`/<ADMIN_PATH_SEGMENT>/dashboard/applications`）: フォームの回答と以前の LP のフォームからの応募を 1 件ずつ表示する記録用の一覧。流入元で絞り込める。メニューの下の方に置いている
@@ -177,7 +179,7 @@ npx shadcn@latest add <component> # shadcn/ui コンポーネント追加
 
 - **Webhook**: `POST /api/line/webhook`（署名を確認）。LINE Developers の Messaging API 設定に `https://<ドメイン>/api/line/webhook` を登録し、Webhook の利用をオン
 - **環境変数**: `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`（サーバー専用）。任意で `LINE_BOT_USER_ID`
-- **LINE Official Account Manager**: 応答設定の「あいさつメッセージ」「応答メッセージ」はオフ（二重送信を防ぐ）。チャット（手動の個別返信・一斉送信）は併用できる
+- **LINE Official Account Manager**: 応答設定の「あいさつメッセージ」「応答メッセージ」はオフ（二重送信を防ぐ）。「チャット」と「Webhook」はオン（チャットがオンでないと管理画面から既読を付けられない）
 - **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面（友だち追加・未回答の人からのメッセージ・回答直後・回答済みの人からのメッセージ）と、フォームのパネル（画像の URL・見出し・説明・ボタンの文言）を編集できる
 - **シミュレーター**: 同じ画面の右側。本番と同じ処理で会話を試せる（登録者は作らない。パネルのリンクは本物のトークンではない）
 - **送信数**: 返信（Reply API）は無料。フォーム回答直後のお礼は Push API なので、LINE の月の無料メッセージ数に含まれる

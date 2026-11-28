@@ -3,7 +3,9 @@ import { z } from "zod";
 import { formatCampaign } from "@/lib/entry/campaign";
 import { normalizePhone } from "@/lib/entry/schema";
 import { parseSavedAnswers } from "@/lib/entry-form/submission";
-import { fetchBotUserId, lineChatUrl } from "@/server/line/api";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchBotUserId, lineChatUrl, markLineMessagesAsRead, pushLineMessages } from "@/server/line/api";
+import { recordOutgoing } from "@/server/line/messages";
 import { authedProcedure } from "../base";
 
 type ApplicationSummaryRow = {
@@ -222,6 +224,8 @@ export const candidatesRouter = {
     return {
       ...baseFields(c, chatUrl),
       lineLinkedAt: c.line_linked_at,
+      /** LINE のチャネルの設定があるか（無いと返信できない） */
+      lineConfigured: Boolean(process.env.LINE_CHANNEL_ACCESS_TOKEN),
       latestAnswer: latest
         ? {
             applicationId: latest.id,
@@ -280,4 +284,113 @@ export const candidatesRouter = {
     }
     return { ok: true };
   }),
+
+  /** LINE のトーク（新しい 200 件。古い順に返す） */
+  messages: authedProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
+    const [msgRes, memberRes] = await Promise.all([
+      context.supabase
+        .from("line_messages")
+        .select("id, direction, kind, body, read_marked_at, sent_by, created_at")
+        .eq("candidate_id", input.id)
+        .order("created_at", { ascending: false })
+        .limit(MESSAGE_LIMIT),
+      context.supabase.from("admin_members").select("user_id, email"),
+    ]);
+    if (msgRes.error) {
+      console.error(msgRes.error);
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    const emails = new Map(
+      ((memberRes.data ?? []) as { user_id: string; email: string }[]).map((m) => [m.user_id, m.email]),
+    );
+    const rows = (msgRes.data ?? []) as {
+      id: string;
+      direction: "in" | "out";
+      kind: string;
+      body: string | null;
+      read_marked_at: string | null;
+      sent_by: string | null;
+      created_at: string;
+    }[];
+    return rows.reverse().map((m) => ({
+      id: m.id,
+      direction: m.direction,
+      kind: m.kind,
+      body: m.body,
+      readMarkedAt: m.read_marked_at,
+      /** 送信: 送ったメンバー（null = 自動送信） */
+      sentBy: m.sent_by ? (emails.get(m.sent_by) ?? "退会したメンバー") : null,
+      createdAt: m.created_at,
+    }));
+  }),
+
+  /** 管理画面から LINE で返信する（Push API）。送ったら要対応を外し、届いていたメッセージに既読を付ける */
+  sendMessage: authedProcedure
+    .input(z.object({ id: z.uuid(), text: z.string().trim().min(1, "メッセージを入力してください").max(5000) }))
+    .handler(async ({ input, context }) => {
+      const accessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+      if (!accessToken) throw new ORPCError("PRECONDITION_FAILED", { message: "LINE の設定がされていません" });
+
+      const { data: c, error } = await context.supabase
+        .from("candidates")
+        .select("id, line_user_id")
+        .eq("id", input.id)
+        .maybeSingle<{ id: string; line_user_id: string | null }>();
+      if (error) {
+        console.error(error);
+        throw new ORPCError("INTERNAL_SERVER_ERROR");
+      }
+      if (!c) throw new ORPCError("NOT_FOUND");
+      if (!c.line_user_id) throw new ORPCError("PRECONDITION_FAILED", { message: "この人は LINE とつながっていません" });
+
+      const messages = [{ type: "text" as const, text: input.text }];
+      if (!(await pushLineMessages(c.line_user_id, messages, accessToken))) {
+        throw new ORPCError("BAD_GATEWAY", {
+          message: "LINE に送れませんでした（ブロックされている・今月の送信数の上限に達している・LINE の設定が誤っている、などが考えられます）",
+        });
+      }
+      await recordOutgoing(c.line_user_id, messages, context.user.id);
+      await context.supabase.from("candidates").update({ awaiting_reply_since: null }).eq("id", c.id);
+      await markRead(c.id, accessToken);
+      return { ok: true };
+    }),
+
+  /** 届いていたメッセージに既読を付ける（トークを開いたとき） */
+  markRead: authedProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input }) => {
+    const accessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+    if (!accessToken) return { marked: false };
+    return { marked: await markRead(input.id, accessToken) };
+  }),
 };
+
+const MESSAGE_LIMIT = 200;
+
+/**
+ * まだ既読を付けていない受信メッセージのうち最新のもののトークンで既読を付ける（それ以前のものもまとめて既読になる）。
+ * line_messages の更新はサーバー（シークレットキー）のみ許可しているため、管理者用のクライアントで行う
+ */
+async function markRead(candidateId: string, accessToken: string) {
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("line_messages")
+    .select("id, mark_as_read_token, created_at")
+    .eq("candidate_id", candidateId)
+    .eq("direction", "in")
+    .is("read_marked_at", null)
+    .not("mark_as_read_token", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: string; mark_as_read_token: string; created_at: string }>();
+  if (error) console.error(error);
+  if (!data) return false;
+  if (!(await markLineMessagesAsRead(data.mark_as_read_token, accessToken))) return false;
+  const { error: updateError } = await db
+    .from("line_messages")
+    .update({ read_marked_at: new Date().toISOString() })
+    .eq("candidate_id", candidateId)
+    .eq("direction", "in")
+    .is("read_marked_at", null)
+    .lte("created_at", data.created_at);
+  if (updateError) console.error(updateError);
+  return true;
+}

@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateEditToken, hashEditToken } from "@/server/entry/token";
 import { fetchLineProfile } from "./api";
+import { recordIncoming } from "./messages";
 import type { LineStore, LineUserState } from "./flow";
 import { parseFormPanel, resolveTemplates } from "./templates";
 import type { LineState } from "./types";
@@ -89,8 +90,9 @@ export function createLineStore(
       if (linkError) console.error(linkError);
     },
 
-    async recordIncomingMessage() {
+    async recordIncomingMessage(message) {
       if (simulator) return;
+      if (message) await recordIncoming(lineUserId, message);
       const now = new Date().toISOString();
       const [pending, last] = await Promise.all([
         db.from("candidates").update({ awaiting_reply_since: now }).eq("line_user_id", lineUserId).is("awaiting_reply_since", null),

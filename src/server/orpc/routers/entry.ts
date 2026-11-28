@@ -13,6 +13,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { hashEditToken } from "@/server/entry/token";
 import { pushLineMessages } from "@/server/line/api";
 import { handleLineInput } from "@/server/line/flow";
+import { recordOutgoing } from "@/server/line/messages";
 import { createLineStore, loadLineSettings } from "@/server/line/store";
 import { getSiteOrigin } from "@/server/admin-auth";
 import { authedProcedure, publicProcedure } from "../base";
@@ -149,7 +150,9 @@ export const entryRouter = {
         },
         { kind: "form_submitted", first: data.result === "created" },
       );
-      if (accessToken) await pushLineMessages(data.line_user_id, messages, accessToken);
+      if (accessToken && (await pushLineMessages(data.line_user_id, messages, accessToken))) {
+        await recordOutgoing(data.line_user_id, messages);
+      }
     } catch (e) {
       console.error("LINE push after form failed", e);
     }

@@ -1,5 +1,6 @@
 import { handleLineInput } from "@/server/line/flow";
 import { replyLineMessages, toFlowInput, verifyLineSignature, type LineWebhookEvent } from "@/server/line/api";
+import { recordOutgoing, recordUnsent } from "@/server/line/messages";
 import { createLineStore, loadLineSettings } from "@/server/line/store";
 
 /**
@@ -32,6 +33,10 @@ export async function POST(request: Request) {
   // LINE の「Verify」ボタンは events が空で届く → 200 を返すだけ
   for (const event of events) {
     const lineUserId = event.source?.type === "user" ? event.source.userId : undefined;
+    if (event.type === "unsend" && event.unsend) {
+      await recordUnsent(event.unsend.messageId);
+      continue;
+    }
     const input = toFlowInput(event);
     if (!lineUserId || !input) continue;
 
@@ -40,7 +45,9 @@ export async function POST(request: Request) {
         { store: createLineStore(lineUserId, { accessToken }), templates, panel, siteUrl },
         input,
       );
-      if (event.replyToken) await replyLineMessages(event.replyToken, replies, accessToken);
+      if (event.replyToken && (await replyLineMessages(event.replyToken, replies, accessToken))) {
+        await recordOutgoing(lineUserId, replies);
+      }
     } catch (e) {
       // 1 件の失敗で他のイベントを止めない。LINE には 200 を返す（再送の嵐を避ける）
       console.error("LINE event failed", e);

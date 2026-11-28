@@ -1,5 +1,5 @@
 import { renderTemplate, type TemplateMap } from "./templates";
-import type { FlowInput, FormPanel, LineState, OutMessage } from "./types";
+import type { FlowInput, FormPanel, IncomingLineMessage, LineState, OutMessage } from "./types";
 
 /**
  * LINE の会話の流れ:
@@ -22,8 +22,8 @@ export interface LineStore {
   saveUser(user: LineUserState): Promise<void>;
   /** この LINE の登録者が無ければ作る。refreshProfile なら LINE の表示名を取り直す */
   ensureCandidate(options: { refreshProfile: boolean }): Promise<void>;
-  /** メッセージが届いた: 登録者を「要対応」にする */
-  recordIncomingMessage(): Promise<void>;
+  /** メッセージが届いた: トークに記録し、登録者を「要対応」にする */
+  recordIncomingMessage(message?: IncomingLineMessage): Promise<void>;
   /** フォームのリンク用のトークンを作る */
   createFormToken(): Promise<string>;
 }
@@ -77,7 +77,7 @@ async function decide(ctx: FlowContext, user: LineUserState, input: FlowInput): 
     case "postback": {
       // 友だち追加のイベントを受け取る前からの人でも登録者を用意しておく
       await ctx.store.ensureCandidate({ refreshProfile: false });
-      await ctx.store.recordIncomingMessage();
+      await ctx.store.recordIncomingMessage(input.kind === "text" ? input.message : undefined);
       if (user.state === "answered") return texts(ctx, "answered_message");
       const reminder = texts(ctx, "form_reminder");
       return reminder.length > 0 ? [...reminder, await formPanel(ctx)] : [];

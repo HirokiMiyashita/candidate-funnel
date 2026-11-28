@@ -7,7 +7,7 @@ export type LineState = "awaiting_form" | "answered";
 export type FlowInput =
   | { kind: "follow" }
   | { kind: "unfollow" }
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; message?: IncomingLineMessage }
   | { kind: "postback"; data: string }
   /** first: 初めての回答か（回答の変更ではお礼を送らない） */
   | { kind: "form_submitted"; first: boolean };
@@ -24,3 +24,14 @@ export type FormPanel = {
 };
 
 export type OutMessage = { type: "text"; text: string } | ({ type: "form_panel"; uri: string } & FormPanel);
+
+/** ユーザーから届いたメッセージ（トークの記録用） */
+export type IncomingLineMessage = {
+  /** LINE のメッセージ ID */
+  id: string;
+  /** text / sticker / image など */
+  type: string;
+  text?: string;
+  /** 既読を付けるためのトークン（届かないこともある） */
+  markAsReadToken?: string;
+};

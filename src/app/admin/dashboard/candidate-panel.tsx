@@ -6,6 +6,7 @@ import { ageFromBirthDate, formatDate, formatJstDateTime } from "@/lib/entry/dat
 import type { api } from "@/lib/orpc/server";
 import { prefectureName } from "@/lib/prefectures";
 import { BlockedBadge, LineChatLink, NeedsReply } from "./line-actions";
+import { LineChat } from "./line-chat";
 import { NoteDeleteButton, NoteForm } from "./note-form";
 import { PanelClose } from "./panel-close";
 import { StatusSelect } from "./status-select";
@@ -80,6 +81,27 @@ export function CandidatePanel({
             </div>
           </div>
         </section>
+
+        {c.lineLinked && (
+          <Section title="LINE のトーク">
+            {/* key: 別の人に切り替えたときに作り直す */}
+            <LineChat
+              key={c.id}
+              candidateId={c.id}
+              disabledReason={
+                c.lineBlocked
+                  ? "ブロックされているため、メッセージを送れません。"
+                  : !c.lineConfigured
+                    ? "LINE の設定（LINE_CHANNEL_ACCESS_TOKEN）が無いため、送れません。"
+                    : null
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              届いたメッセージは、ここを開いている間に自動で既読になります。相手がこちらのメッセージを読んだかは、LINE
+              の仕様で取得できません。
+            </p>
+          </Section>
+        )}
 
         <Section title="その人の情報">
           <Info label="電話番号">

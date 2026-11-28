@@ -20,8 +20,9 @@ export type LineWebhookEvent = {
   type: string;
   replyToken?: string;
   source?: { type: string; userId?: string };
-  message?: { type: string; text?: string };
+  message?: { id?: string; type: string; text?: string; markAsReadToken?: string };
   postback?: { data: string };
+  unsend?: { messageId: string };
 };
 
 /** LINE のイベントをアプリ内部の形に（対象外なら null） */
@@ -33,7 +34,18 @@ export function toFlowInput(event: LineWebhookEvent): FlowInput | null {
       return { kind: "unfollow" };
     case "message":
       // 文字以外（スタンプ・画像など）も「メッセージが届いた」として扱う
-      return { kind: "text", text: event.message?.type === "text" ? (event.message.text ?? "") : "" };
+      return {
+        kind: "text",
+        text: event.message?.type === "text" ? (event.message.text ?? "") : "",
+        message: event.message?.id
+          ? {
+              id: event.message.id,
+              type: event.message.type,
+              text: event.message.text,
+              markAsReadToken: event.message.markAsReadToken,
+            }
+          : undefined,
+      };
     case "postback":
       return event.postback ? { kind: "postback", data: event.postback.data } : null;
     default:
@@ -98,16 +110,24 @@ async function callLine(path: string, accessToken: string, body: unknown) {
   return res.ok;
 }
 
-/** 返信（Reply API。無料で送れる） */
+/** 返信（Reply API。無料で送れる）。送れたら true */
 export async function replyLineMessages(replyToken: string, messages: OutMessage[], accessToken: string) {
-  if (messages.length === 0) return;
-  await callLine("/v2/bot/message/reply", accessToken, { replyToken, messages: toLineMessages(messages) });
+  if (messages.length === 0) return false;
+  return callLine("/v2/bot/message/reply", accessToken, { replyToken, messages: toLineMessages(messages) });
 }
 
-/** こちらから送る（Push API。月の無料メッセージ数に含まれる） */
+/** こちらから送る（Push API。月の無料メッセージ数に含まれる）。送れたら true */
 export async function pushLineMessages(to: string, messages: OutMessage[], accessToken: string) {
-  if (messages.length === 0) return;
-  await callLine("/v2/bot/message/push", accessToken, { to, messages: toLineMessages(messages) });
+  if (messages.length === 0) return false;
+  return callLine("/v2/bot/message/push", accessToken, { to, messages: toLineMessages(messages) });
+}
+
+/**
+ * ユーザーのメッセージに既読を付ける（そのメッセージ以前のものもまとめて既読になる）。
+ * LINE Official Account Manager の応答設定で「チャット」がオンのときだけ使える（オフなら自動で既読になる）
+ */
+export async function markLineMessagesAsRead(markAsReadToken: string, accessToken: string) {
+  return callLine("/v2/bot/chat/markAsRead", accessToken, { markAsReadToken });
 }
 
 /** LINE のプロフィール（表示名）。取れなければ null */
