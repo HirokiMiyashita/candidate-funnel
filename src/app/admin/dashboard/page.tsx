@@ -12,7 +12,7 @@ import { statusColorClass } from "@/lib/status-colors";
 import { CandidatePanel } from "./candidate-panel";
 import { ClickableCard, ClickableRow } from "./clickable-row";
 import { FilterChip } from "./filter-chip";
-import { AutoRefresh, BlockedBadge, LineChatLink, NeedsReply } from "./line-actions";
+import { AutoRefresh, BlockedBadge, NeedsReplyBadge } from "./line-actions";
 import { StatusSelect } from "./status-select";
 
 type FormFilter = "answered" | "unanswered";
@@ -182,11 +182,10 @@ export default async function CandidatesPage({
                       options={options}
                     />
                   </div>
-                  {(c.awaitingReplySince || c.lineChatUrl || c.lineBlocked) && (
+                  {(c.awaitingReplySince || c.lineBlocked) && (
                     <div className="flex flex-wrap items-center gap-2">
+                      <NeedsReplyBadge since={c.awaitingReplySince} />
                       <BlockedBadge blocked={c.lineBlocked} />
-                      <NeedsReply candidateId={c.id} since={c.awaitingReplySince} compact />
-                      <LineChatLink url={c.lineChatUrl} />
                     </div>
                   )}
                   <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1">
@@ -252,10 +251,13 @@ export default async function CandidatesPage({
                       </td>
                       <td className="px-3 py-2">
                         <span className="flex flex-wrap items-center gap-2">
+                          <NeedsReplyBadge since={c.awaitingReplySince} />
                           <BlockedBadge blocked={c.lineBlocked} />
-                          <NeedsReply candidateId={c.id} since={c.awaitingReplySince} compact />
-                          <LineChatLink url={c.lineChatUrl} />
-                          {!c.lineLinked && <span className="text-muted-foreground">未連携</span>}
+                          {!c.lineLinked ? (
+                            <span className="text-muted-foreground">未連携</span>
+                          ) : (
+                            !c.awaitingReplySince && !c.lineBlocked && <span className="text-muted-foreground">—</span>
+                          )}
                         </span>
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">

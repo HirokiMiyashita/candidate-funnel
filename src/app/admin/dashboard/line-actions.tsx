@@ -42,29 +42,29 @@ export function BlockedBadge({ blocked }: { blocked: boolean }) {
   );
 }
 
-/** 要対応（LINE でメッセージが届いて未対応）の表示と「対応済みにする」ボタン */
-export function NeedsReply({
-  candidateId,
-  since,
-  compact = false,
-}: {
-  candidateId: string;
-  since: string | null;
-  compact?: boolean;
-}) {
+/** 要対応（LINE でメッセージが届いて未対応）のバッジ（一覧用。解除は右パネルで行う） */
+export function NeedsReplyBadge({ since }: { since: string | null }) {
+  if (!since) return null;
+  return (
+    <span
+      title={`${formatJstDateTime(since)} から未対応のメッセージがあります`}
+      className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold whitespace-nowrap text-white"
+    >
+      要対応
+    </span>
+  );
+}
+
+/** 要対応の表示と「対応済みにする」ボタン（右パネル用） */
+export function NeedsReply({ candidateId, since }: { candidateId: string; since: string | null }) {
   const router = useRouter();
   const mutation = useMutation(orpc.candidates.markReplied.mutationOptions({ onSuccess: () => router.refresh() }));
   if (!since) return null;
 
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span
-        title={`${formatJstDateTime(since)} から未対応のメッセージがあります`}
-        className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold whitespace-nowrap text-white"
-      >
-        要対応
-      </span>
-      {!compact && <span className="text-xs text-muted-foreground">{formatJstDateTime(since)}〜</span>}
+      <NeedsReplyBadge since={since} />
+      <span className="text-xs text-muted-foreground">{formatJstDateTime(since)}〜</span>
       <button
         type="button"
         disabled={mutation.isPending}
