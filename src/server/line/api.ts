@@ -143,30 +143,3 @@ export async function fetchLineProfile(userId: string, accessToken: string): Pro
     return null;
   }
 }
-
-let botUserIdCache: string | null = null;
-
-/** この公式アカウント（ボット）のユーザー ID。LINE Official Account Manager のチャット画面の URL に使う */
-export async function fetchBotUserId(accessToken: string): Promise<string | null> {
-  if (botUserIdCache) return botUserIdCache;
-  try {
-    const res = await fetch("https://api.line.me/v2/bot/info", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!res.ok) {
-      console.error("LINE bot info failed", res.status, await res.text());
-      return null;
-    }
-    const data = (await res.json()) as { userId?: string };
-    botUserIdCache = data.userId ?? null;
-    return botUserIdCache;
-  } catch (e) {
-    console.error("LINE bot info failed", e);
-    return null;
-  }
-}
-
-/** LINE Official Account Manager で、その人とのチャットを開く URL */
-export function lineChatUrl(botUserId: string, lineUserId: string) {
-  return `https://chat.line.biz/${botUserId}/chat/${lineUserId}`;
-}

@@ -112,7 +112,6 @@ LP（LINE の友だち追加ボタンだけ）
 - **ブロック中**: LINE でブロックされた人（`unfollow` イベント → `line_users.followed = false`）に「ブロック中」のバッジを付け、絞り込める。ブロック解除・削除後の追加し直しでは同じ LINE ユーザー ID で `follow` イベントが届くため、同じ登録者のまま（ステータス・メモ・回答も引き継ぐ）バッジが外れる。フォームを送ったことのある人にはパネルを付けず「友だち追加し直し」の文面を送る
 - **LINE のトーク**: 詳細パネルで、その人とのやり取りを見て返信できる（`public.line_messages`。数秒ごとに新しいメッセージを確認）。受信は Webhook で、送信（自動返信・フォームのお礼・管理画面からの返信）は送ったときに保存する。LINE Official Account Manager のチャットから送ったメッセージは Webhook に届かないため記録されない（返信は管理画面に統一する）。管理画面からの返信は Push API のため、LINE の月の送信数に含まれる。返信すると要対応が外れる
 - **既読**: トークを開いている間、届いたメッセージに自動で既読を付ける（メッセージに付く `markAsReadToken` で `POST /v2/bot/chat/markAsRead`）。LINE Official Account Manager の応答設定で「チャット」をオンにしておく必要がある（オフだと自動で既読になる）。相手がこちらのメッセージを読んだかは Messaging API では取得できない
-- **LINE で開く**: その人とのチャットを LINE Official Account Manager で開く（`https://chat.line.biz/<ボットのユーザー ID>/chat/<その人の LINE ユーザー ID>`）。ボットのユーザー ID は `LINE_BOT_USER_ID`、未設定なら Messaging API（`/v2/bot/info`）から取得する
 - **詳細パネル**: 行をクリックすると右にパネルが開く（`?candidate=<id>`、Esc で閉じる）。ステータス・LINE・その人の情報・フォームの回答・応募の記録・メモ
 - **応募一覧**（`/<ADMIN_PATH_SEGMENT>/dashboard/applications`）: フォームの回答と以前の LP のフォームからの応募を 1 件ずつ表示する記録用の一覧。流入元で絞り込める。メニューの下の方に置いている
 - **メモ**: `public.candidate_notes`（人に紐付け、どの応募で書いたかも記録）。メンバーは誰でも追加でき、削除は書いた本人のみ
@@ -195,7 +194,7 @@ LP（utm 付き）→ ボタン → /api/line/login（流入元を Cookie に入
 流れは「導線（LP → LINE → フォーム）」を参照。
 
 - **Webhook**: `POST /api/line/webhook`（署名を確認）。LINE Developers の Messaging API 設定に `https://<ドメイン>/api/line/webhook` を登録し、Webhook の利用をオン
-- **環境変数**: `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`（サーバー専用）。任意で `LINE_BOT_USER_ID`
+- **環境変数**: `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`（サーバー専用）
 - **LINE Official Account Manager**: 応答設定の「あいさつメッセージ」「応答メッセージ」はオフ（二重送信を防ぐ）。「チャット」と「Webhook」はオン（チャットがオンでないと管理画面から既読を付けられない）
 - **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面（友だち追加・回答直後・友だち追加し直し・営業時間外のメッセージ）と、フォームのパネル（画像の URL・見出し・説明・ボタンの文言）、営業時間を編集できる
 - **営業時間**: 曜日ごとの開始・終了（JST）と「祝日は休み」（日本の祝日は `@holiday-jp/holiday_jp` で判定）。メッセージが届いたら、営業時間外だけ自動返信し、営業時間内は自動返信しない（担当者が返信する）。フォームの回答の有無には関係しない。`app_settings` の `business_hours`、判定は `src/lib/business-hours.ts` / `src/server/business-hours.ts`

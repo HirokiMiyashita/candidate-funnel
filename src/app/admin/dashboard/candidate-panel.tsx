@@ -5,7 +5,7 @@ import { candidateName } from "@/lib/candidate-display";
 import { ageFromBirthDate, formatDate, formatJstDateTime } from "@/lib/entry/datetime";
 import type { api } from "@/lib/orpc/server";
 import { prefectureName } from "@/lib/prefectures";
-import { BlockedBadge, LineChatLink, NeedsReply } from "./line-actions";
+import { BlockedBadge, NeedsReply } from "./line-actions";
 import { LineChat } from "./line-chat";
 import { NoteDeleteButton, NoteForm } from "./note-form";
 import { PanelClose } from "./panel-close";
@@ -68,12 +68,6 @@ export function CandidatePanel({
                     </span>
                   )}
                   <NeedsReply candidateId={c.id} since={c.awaitingReplySince} />
-                  <LineChatLink url={c.lineChatUrl} size="md" />
-                  {!c.lineChatUrl && (
-                    <span className="text-xs text-muted-foreground">
-                      LINE の設定（LINE_CHANNEL_ACCESS_TOKEN）が無いため、チャットを開くリンクは出せません
-                    </span>
-                  )}
                 </>
               ) : (
                 <span className="text-muted-foreground">未連携（以前の LP のフォームから登録した人）</span>

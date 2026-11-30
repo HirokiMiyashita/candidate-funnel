@@ -4,7 +4,7 @@ import { formatCampaign } from "@/lib/entry/campaign";
 import { normalizePhone } from "@/lib/entry/schema";
 import { parseSavedAnswers } from "@/lib/entry-form/submission";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fetchBotUserId, lineChatUrl, markLineMessagesAsRead, pushLineMessages } from "@/server/line/api";
+import { markLineMessagesAsRead, pushLineMessages } from "@/server/line/api";
 import { recordOutgoing } from "@/server/line/messages";
 import { authedProcedure } from "../base";
 
@@ -64,14 +64,7 @@ function sanitizeForIlike(value: string) {
   return value.replace(/[,()"'\\]/g, " ").replace(/[%_]/g, (c) => `\\${c}`).trim();
 }
 
-/** LINE Official Account Manager のチャット画面を開く URL（LINE の設定が無ければ null） */
-async function chatUrlBuilder() {
-  const accessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
-  const botUserId = process.env.LINE_BOT_USER_ID || (accessToken ? await fetchBotUserId(accessToken) : null);
-  return (lineUserId: string | null) => (botUserId && lineUserId ? lineChatUrl(botUserId, lineUserId) : null);
-}
-
-function baseFields(r: CandidateRow, chatUrl: (id: string | null) => string | null) {
+function baseFields(r: CandidateRow) {
   return {
     id: r.id,
     fullName: r.full_name,
@@ -80,7 +73,6 @@ function baseFields(r: CandidateRow, chatUrl: (id: string | null) => string | nu
     phone: r.phone,
     prefectureCode: r.prefecture_code,
     lineLinked: r.line_user_id !== null,
-    lineChatUrl: chatUrl(r.line_user_id),
     /** LINE でブロックされている（友だち追加し直すと解除） */
     lineBlocked: (r.line_users ?? []).some((u) => !u.is_simulator && !u.followed),
     formAnsweredAt: r.form_answered_at,
@@ -145,9 +137,8 @@ export const candidatesRouter = {
         if (conditions.length > 0) query = query.or(conditions.join(","));
       }
 
-      const [{ data, error }, chatUrl, pending] = await Promise.all([
+      const [{ data, error }, pending] = await Promise.all([
         query,
-        chatUrlBuilder(),
         context.supabase
           .from("candidates")
           .select("id", { count: "exact", head: true })
@@ -165,7 +156,7 @@ export const candidatesRouter = {
         candidates: rows.map((r) => {
           const apps = summarizeApplications(r.applications ?? []);
           return {
-            ...baseFields(r, chatUrl),
+            ...baseFields(r),
             applicationCount: apps.length,
             // メモの件数（一覧と同じ問い合わせで数える）
             noteCount: r.candidate_notes?.[0]?.count ?? 0,
@@ -177,7 +168,7 @@ export const candidatesRouter = {
   /** 右パネル用: その人の情報・フォームの回答・応募の履歴・メモ */
   detail: authedProcedure.input(z.object({ id: z.uuid() })).handler(async ({ input, context }) => {
     // どれも登録者の ID だけで取れるので、まとめて同時に問い合わせる（DB との往復を 1 回分にする）
-    const [{ data, error }, chatUrl, noteRes, memberRes, answerRes] = await Promise.all([
+    const [{ data, error }, noteRes, memberRes, answerRes] = await Promise.all([
       context.supabase
         .from("candidates")
         .select(
@@ -185,7 +176,6 @@ export const candidatesRouter = {
         )
         .eq("id", input.id)
         .maybeSingle(),
-      chatUrlBuilder(),
       context.supabase
         .from("candidate_notes")
         .select("id, application_id, body, author_id, created_at")
@@ -221,7 +211,7 @@ export const candidatesRouter = {
     const latest = answerRes.data;
 
     return {
-      ...baseFields(c, chatUrl),
+      ...baseFields(c),
       lineLinkedAt: c.line_linked_at,
       /** LINE のチャネルの設定があるか（無いと返信できない） */
       lineConfigured: Boolean(process.env.LINE_CHANNEL_ACCESS_TOKEN),

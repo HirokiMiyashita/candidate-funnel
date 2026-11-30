@@ -5,29 +5,6 @@ import { useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { orpc } from "@/lib/orpc/client";
 import { formatJstDateTime } from "@/lib/entry/datetime";
-import { cn } from "@/lib/utils";
-
-/** LINE Official Account Manager で、その人とのチャットを開く */
-export function LineChatLink({ url, size = "sm" }: { url: string | null; size?: "sm" | "md" }) {
-  if (!url) return null;
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title="LINE Official Account Manager でこの人とのチャットを開く"
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full bg-[#06c755] font-medium whitespace-nowrap text-white hover:bg-[#05b34c]",
-        size === "sm" ? "px-2.5 py-1 text-xs" : "px-3.5 py-1.5 text-sm",
-      )}
-    >
-      LINE で開く
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" className="size-3" aria-hidden="true">
-        <path d="M6 3h7v7M13 3L5 11" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </a>
-  );
-}
 
 /** LINE でブロックされている（メッセージは届かない。友だち追加し直すと自動で外れる） */
 export function BlockedBadge({ blocked }: { blocked: boolean }) {
