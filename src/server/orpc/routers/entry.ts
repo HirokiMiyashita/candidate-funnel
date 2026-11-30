@@ -134,7 +134,7 @@ export const entryRouter = {
     }
     if (data.result === "invalid_token" || !data.line_user_id) {
       throw new ORPCError("FORBIDDEN", {
-        message: "このリンクは有効期限が切れています。LINE で何かメッセージを送ると、新しいリンクをお送りします。",
+        message: "このリンクは有効期限が切れています。お手数ですが、LINE のトークでご連絡ください。",
       });
     }
 

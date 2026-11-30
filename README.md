@@ -83,7 +83,8 @@ LP（LINE の友だち追加ボタンだけ）
 
 - **フォーム**（`/form`）: 項目は管理画面の「フォームの内容」で編集する（`src/lib/entry-form/config.ts`）。氏名・生年月日・電話番号・都道府県・面談の希望日時はそれぞれ表示・必須・項目名を変えられ、自由な質問（記述・選択）も追加できる。入力チェックは `src/lib/entry-form/submission.ts` をブラウザとサーバーで共用
 - **保存のルール**（DB 関数 `public.submit_line_form()`）: リンクのトークンから LINE の人を特定して登録者の情報を更新する。応募は 1 人 1 件で、回答し直すと上書き。同じ電話番号の人が LINE 未連携で既にいる（以前の LP のフォームの人）場合は 1 人にまとめる（応募・メモも移す）。別の LINE の人の電話番号だった場合は人の情報には入れない
-- **リンクのトークン**: 送るたびに発行（`line_form_tokens`、30 日有効、何度でも開ける）。期限切れのリンクを開いた人には、LINE でメッセージを送れば新しいリンクが届くと案内する
+- **フォームを送るのは 1 人につき 1 回**: 初めての友だち追加のときだけパネルを送る（`line_users.form_sent_at`）。メッセージが届いても、追加し直しても送り直さない
+- **リンクのトークン**: `line_form_tokens`（1 年有効、何度でも開ける。回答の変更にも使える）。期限切れのリンクを開いた人には、LINE のトークで連絡するよう案内する
 - **面談の希望日時の範囲**: `src/lib/entry/constants.ts` の `INTERVIEW`（現在: 翌日〜60 日後、10:00〜18:30 開始）
 - **ボット対策**: 人間には見えないダミー項目（値が入っていたら保存しない）
 - 以前の LP のフォーム（Cookie で再編集）と LINE のトークでの入力・電話番号の照合は廃止した（過去のデータは応募一覧に残る）
@@ -108,7 +109,7 @@ LP（LINE の友だち追加ボタンだけ）
 - **ステータス**: 登録者（人）ごとに付ける（`candidates.status_id`）。一覧の中で直接変更でき、上部のボタンでステータスごとに絞り込める。種類は「ステータスの編集」で追加・名前変更・色・並び順・削除・初期値の設定ができる（`public.application_statuses`）。新しい登録者には初期値が付く（DB のトリガー）。使われているステータスと初期値は削除できない。最後に変更した日時と変更者を `status_updated_at` / `status_updated_by` に記録
 - **フォーム未回答**: 友だち追加したがフォームに回答していない人は「フォーム未回答」と表示し、絞り込める
 - **要対応**: LINE でメッセージが届くと `awaiting_reply_since` に日時が入り「要対応」になる。LINE で返信したら「対応済みにする」を押す（LINE Official Account Manager の既読・返信は Messaging API で取得できないため、手動で解除する）
-- **ブロック中**: LINE でブロックされた人（`unfollow` イベント → `line_users.followed = false`）に「ブロック中」のバッジを付け、絞り込める。ブロック解除・削除後の追加し直しでは同じ LINE ユーザー ID で `follow` イベントが届くため、同じ登録者のまま（ステータス・メモ・回答も引き継ぐ）バッジが外れる。回答済みの人にはフォームのパネルを付けず「回答済みの人の友だち追加し直し」の文面を送る
+- **ブロック中**: LINE でブロックされた人（`unfollow` イベント → `line_users.followed = false`）に「ブロック中」のバッジを付け、絞り込める。ブロック解除・削除後の追加し直しでは同じ LINE ユーザー ID で `follow` イベントが届くため、同じ登録者のまま（ステータス・メモ・回答も引き継ぐ）バッジが外れる。フォームを送ったことのある人にはパネルを付けず「友だち追加し直し」の文面を送る
 - **LINE のトーク**: 詳細パネルで、その人とのやり取りを見て返信できる（`public.line_messages`。数秒ごとに新しいメッセージを確認）。受信は Webhook で、送信（自動返信・フォームのお礼・管理画面からの返信）は送ったときに保存する。LINE Official Account Manager のチャットから送ったメッセージは Webhook に届かないため記録されない（返信は管理画面に統一する）。管理画面からの返信は Push API のため、LINE の月の送信数に含まれる。返信すると要対応が外れる
 - **既読**: トークを開いている間、届いたメッセージに自動で既読を付ける（メッセージに付く `markAsReadToken` で `POST /v2/bot/chat/markAsRead`）。LINE Official Account Manager の応答設定で「チャット」をオンにしておく必要がある（オフだと自動で既読になる）。相手がこちらのメッセージを読んだかは Messaging API では取得できない
 - **LINE で開く**: その人とのチャットを LINE Official Account Manager で開く（`https://chat.line.biz/<ボットのユーザー ID>/chat/<その人の LINE ユーザー ID>`）。ボットのユーザー ID は `LINE_BOT_USER_ID`、未設定なら Messaging API（`/v2/bot/info`）から取得する
@@ -196,8 +197,8 @@ LP（utm 付き）→ ボタン → /api/line/login（流入元を Cookie に入
 - **Webhook**: `POST /api/line/webhook`（署名を確認）。LINE Developers の Messaging API 設定に `https://<ドメイン>/api/line/webhook` を登録し、Webhook の利用をオン
 - **環境変数**: `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`（サーバー専用）。任意で `LINE_BOT_USER_ID`
 - **LINE Official Account Manager**: 応答設定の「あいさつメッセージ」「応答メッセージ」はオフ（二重送信を防ぐ）。「チャット」と「Webhook」はオン（チャットがオンでないと管理画面から既読を付けられない）
-- **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面（友だち追加・未回答の人からのメッセージ・回答直後・回答済みの人の追加し直し・営業時間外のメッセージ）と、フォームのパネル（画像の URL・見出し・説明・ボタンの文言）、営業時間を編集できる
-- **営業時間**: 曜日ごとの開始・終了（JST）と「祝日は休み」（日本の祝日は `@holiday-jp/holiday_jp` で判定）。フォーム回答済みの人からのメッセージは、営業時間外だけ自動返信し、営業時間内は自動返信しない（担当者が返信する）。未回答の人へのフォームの案内は時間に関係なく送る。`app_settings` の `business_hours`、判定は `src/lib/business-hours.ts` / `src/server/business-hours.ts`
+- **文面の編集**: 管理画面の「LINE の自動返信」。場面ごとの文面（友だち追加・回答直後・友だち追加し直し・営業時間外のメッセージ）と、フォームのパネル（画像の URL・見出し・説明・ボタンの文言）、営業時間を編集できる
+- **営業時間**: 曜日ごとの開始・終了（JST）と「祝日は休み」（日本の祝日は `@holiday-jp/holiday_jp` で判定）。メッセージが届いたら、営業時間外だけ自動返信し、営業時間内は自動返信しない（担当者が返信する）。フォームの回答の有無には関係しない。`app_settings` の `business_hours`、判定は `src/lib/business-hours.ts` / `src/server/business-hours.ts`
 - **シミュレーター**: 同じ画面の右側。本番と同じ処理で会話を試せる（登録者は作らない。パネルのリンクは本物のトークンではない）。営業時間内・外のどちらとして試すかを選べる
 - **送信数**: 返信（Reply API）は無料。フォーム回答直後のお礼は Push API なので、LINE の月の無料メッセージ数に含まれる
 - **会話の状態**: `public.line_users`（フォーム未回答 / 回答済み）。文面は `public.line_message_templates`、パネルは `public.app_settings`、場面の定義と初期値は `src/server/line/templates.ts`、流れは `src/server/line/flow.ts`

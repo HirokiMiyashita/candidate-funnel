@@ -16,8 +16,8 @@ const MAX_MESSAGES = 3;
 const MAX_LENGTH = 1000;
 
 const GROUPS: { key: TemplateDef["group"]; title: string; description: string }[] = [
-  { key: "unanswered", title: "フォーム未回答の人", description: "友だち追加から、フォームに回答するまで" },
-  { key: "answered", title: "フォーム回答済みの人", description: "フォームに回答したとき・回答後にメッセージが届いたとき" },
+  { key: "unanswered", title: "友だち追加", description: "初めての友だち追加（フォームを送るのはこのときの 1 回だけ）" },
+  { key: "answered", title: "その後のやり取り", description: "フォームの回答・追加し直し・メッセージが届いたとき" },
 ];
 
 const STATE_LABEL: Record<string, string> = {
@@ -550,7 +550,7 @@ function PanelEditor({
           {dirty && <span className="size-1.5 rounded-full bg-amber-500" title="未保存の変更" />}
         </h2>
         <p className="text-sm text-muted-foreground">
-          友だち追加のときなどに送る、フォームを開くボタン付きのメッセージ。リンクは人ごとに自動で付きます（30 日間有効）。
+          初めての友だち追加のときに送る、フォームを開くボタン付きのメッセージ（1 人につき 1 回）。リンクは人ごとに自動で付きます（1 年間有効・何度でも開けます）。
         </p>
       </div>
       <div className="grid gap-4 rounded-xl border bg-card p-4 lg:grid-cols-[minmax(0,1fr)_16rem]">

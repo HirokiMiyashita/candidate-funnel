@@ -35,7 +35,7 @@ export default async function FormPage({ searchParams }: { searchParams: Promise
                   <>
                     このリンクは有効期限が切れています。
                     <br />
-                    LINE で何かメッセージを送っていただくと、新しいリンクをお送りします。
+                    お手数ですが、LINE のトークでご連絡ください。担当者からご案内します。
                   </>
                 ) : (
                   <>

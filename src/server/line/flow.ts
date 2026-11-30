@@ -3,10 +3,10 @@ import type { FlowInput, FormPanel, IncomingLineMessage, LineState, OutMessage }
 
 /**
  * LINE の会話の流れ:
- *   友だち追加 → 登録者を作る（フォーム未回答）→ あいさつ＋フォームのパネル
- *              （回答済みの人がブロック解除・追加し直した場合は、パネルなしの文面）
+ *   友だち追加 → 登録者を作る（フォーム未回答）→ あいさつ＋フォームのパネル（フォームは 1 人につき 1 回だけ）
+ *              （フォームを送ったことのある人がブロック解除・追加し直した場合は、パネルなしの文面）
  *   ブロック → line_users.followed = false（管理画面で「ブロック中」と表示）
- *   メッセージ → 「要対応」にする → 未回答ならフォームのパネルをもう一度 / 回答済みなら営業時間外だけ自動返信
+ *   メッセージ → 「要対応」にする → 営業時間外だけ自動返信（フォームは送らない）
  *   フォームの回答 → 回答済みにする → お礼のメッセージ（プッシュ）
  */
 
@@ -14,6 +14,8 @@ import type { FlowInput, FormPanel, IncomingLineMessage, LineState, OutMessage }
 export type LineUserState = {
   state: LineState;
   followed: boolean;
+  /** フォームのパネルを送った日時（ISO 文字列）。送るのは 1 人につき 1 回だけ */
+  formSentAt: string | null;
 };
 
 /** DB への読み書き（本番とシミュレーターで差し替える） */
@@ -42,8 +44,9 @@ function texts(ctx: FlowContext, key: string): OutMessage[] {
   return renderTemplate(ctx.templates, key).map((text) => ({ type: "text", text }));
 }
 
-async function formPanel(ctx: FlowContext): Promise<OutMessage> {
+async function formPanel(ctx: FlowContext, user: LineUserState): Promise<OutMessage> {
   const token = await ctx.store.createFormToken();
+  user.formSentAt = new Date().toISOString();
   return { type: "form_panel", ...ctx.panel, uri: `${ctx.siteUrl}/form?t=${encodeURIComponent(token)}` };
 }
 
@@ -52,7 +55,11 @@ async function formPanel(ctx: FlowContext): Promise<OutMessage> {
  * 状態の更新は ctx.store を通して行う。
  */
 export async function handleLineInput(ctx: FlowContext, input: FlowInput): Promise<OutMessage[]> {
-  const user: LineUserState = (await ctx.store.getUser()) ?? { state: "awaiting_form", followed: true };
+  const user: LineUserState = (await ctx.store.getUser()) ?? {
+    state: "awaiting_form",
+    followed: true,
+    formSentAt: null,
+  };
   const replies = await decide(ctx, user, input);
   await ctx.store.saveUser(user);
   return replies;
@@ -67,9 +74,9 @@ async function decide(ctx: FlowContext, user: LineUserState, input: FlowInput): 
     case "follow":
       user.followed = true;
       await ctx.store.ensureCandidate({ refreshProfile: true });
-      // ブロック解除・追加し直しでも同じ LINE ユーザー ID で届く。回答済みの人にはフォームを案内しない
-      if (user.state === "answered") return texts(ctx, "refollow_answered");
-      return [...texts(ctx, "follow"), await formPanel(ctx)];
+      // ブロック解除・追加し直しでも同じ LINE ユーザー ID で届く。フォームを送ったことがある人・回答済みの人には送らない
+      if (user.state === "answered" || user.formSentAt) return texts(ctx, "refollow_answered");
+      return [...texts(ctx, "follow"), await formPanel(ctx, user)];
 
     case "form_submitted":
       user.state = "answered";
@@ -80,10 +87,8 @@ async function decide(ctx: FlowContext, user: LineUserState, input: FlowInput): 
       // 友だち追加のイベントを受け取る前からの人でも登録者を用意しておく
       await ctx.store.ensureCandidate({ refreshProfile: false });
       await ctx.store.recordIncomingMessage(input.kind === "text" ? input.message : undefined);
-      // 回答済みの人: 営業時間内は担当者が返信するので自動返信しない。営業時間外だけ自動返信
-      if (user.state === "answered") return ctx.isBusinessHours ? [] : texts(ctx, "after_hours_message");
-      const reminder = texts(ctx, "form_reminder");
-      return reminder.length > 0 ? [...reminder, await formPanel(ctx)] : [];
+      // フォームは送らない（友だち追加のときの 1 回だけ）。営業時間内は担当者が返信するので自動返信しない。営業時間外だけ自動返信
+      return ctx.isBusinessHours ? [] : texts(ctx, "after_hours_message");
     }
   }
 }

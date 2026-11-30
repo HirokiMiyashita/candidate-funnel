@@ -28,22 +28,11 @@ export const LINE_TEMPLATE_DEFS: TemplateDef[] = [
     group: "unanswered",
     label: "友だち追加",
     description:
-      "友だち追加されたとき（フォーム未回答の人。ブロック解除・追加し直しを含む）。文面のあとにフォームのパネルを送る（文面を空にするとパネルだけ）",
+      "初めて友だち追加されたとき。文面のあとにフォームのパネルを送る（フォームを送るのは 1 人につきこの 1 回だけ。文面を空にするとパネルだけ）",
     withPanel: true,
     allowEmpty: true,
     defaults: ["友だち追加ありがとうございます！", "面談のご希望をお聞きするため、下のフォームからご回答をお願いします。"],
   },
-  {
-    key: "form_reminder",
-    group: "unanswered",
-    label: "未回答の人からのメッセージ",
-    description:
-      "フォームに回答していない人からメッセージが届いたとき。文面のあとにフォームのパネルを送る。空にすると自動では返信しない（パネルも送らない）",
-    withPanel: true,
-    allowEmpty: true,
-    defaults: ["メッセージありがとうございます。", "お手数ですが、まずは下のフォームからご回答をお願いします。"],
-  },
-  // ---- フォーム回答済み ----
   {
     key: "form_completed",
     group: "answered",
@@ -55,9 +44,9 @@ export const LINE_TEMPLATE_DEFS: TemplateDef[] = [
   {
     key: "refollow_answered",
     group: "answered",
-    label: "回答済みの人の友だち追加し直し",
+    label: "友だち追加し直し",
     description:
-      "フォームに回答済みの人が、ブロックを解除した・削除後に追加し直したとき（フォームのパネルは付けない）。空にすると送らない",
+      "フォームを送ったことのある人（回答済みの人を含む）が、ブロックを解除した・削除後に追加し直したとき（フォームのパネルは付けない）。空にすると送らない",
     allowEmpty: true,
     defaults: ["また友だち追加いただき、ありがとうございます。", "ご用件はこちらのトークでお送りください。担当者からご連絡します。"],
   },
@@ -66,7 +55,7 @@ export const LINE_TEMPLATE_DEFS: TemplateDef[] = [
     group: "answered",
     label: "営業時間外のメッセージ",
     description:
-      "フォームに回答済みの人から、営業時間外にメッセージが届いたとき。営業時間内は自動で返信しない（担当者が返信する）。空にすると営業時間外も返信しない",
+      "営業時間外にメッセージが届いたとき（フォームの回答に関係なく）。営業時間内は自動で返信しない（担当者が返信する）。空にすると営業時間外も返信しない",
     allowEmpty: true,
     defaults: [
       "メッセージありがとうございます。",

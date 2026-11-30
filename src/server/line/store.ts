@@ -8,8 +8,8 @@ import type { LineStore, LineUserState } from "./flow";
 import { parseFormPanel, resolveTemplates } from "./templates";
 import type { LineState } from "./types";
 
-/** フォームのリンクの有効期間（30 日。何度でも開ける） */
-const FORM_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** フォームのリンクの有効期間（1 年。何度でも開ける。フォームは 1 人につき 1 回しか送らないため長めにする） */
+const FORM_TOKEN_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 /**
  * DB への読み書き。
@@ -26,11 +26,11 @@ export function createLineStore(
     async getUser() {
       const { data, error } = await db
         .from("line_users")
-        .select("state, followed")
+        .select("state, followed, form_sent_at")
         .eq("line_user_id", lineUserId)
-        .maybeSingle<{ state: LineState; followed: boolean }>();
+        .maybeSingle<{ state: LineState; followed: boolean; form_sent_at: string | null }>();
       if (error) throw error;
-      return data ? { state: data.state, followed: data.followed } : null;
+      return data ? { state: data.state, followed: data.followed, formSentAt: data.form_sent_at } : null;
     },
 
     async saveUser(user: LineUserState) {
@@ -39,6 +39,7 @@ export function createLineStore(
         is_simulator: simulator,
         state: user.state,
         followed: user.followed,
+        form_sent_at: user.formSentAt,
         last_event_at: new Date().toISOString(),
       });
       if (error) throw error;
