@@ -1,12 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LineAddButton } from "./line-add-button";
 
 /**
  * スマホ用の画面下固定バー（LINE の友だち追加）。
  * ファーストビューのボタンが画面外にあるときだけ表示する。
  */
-export function MobileEntryBar({ lineUrl, lineLabel }: { lineUrl: string; lineLabel: string }) {
+export function MobileEntryBar({
+  lineUrl,
+  lineLabel,
+  lineLoginEnabled = false,
+}: {
+  lineUrl: string;
+  lineLabel: string;
+  lineLoginEnabled?: boolean;
+}) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -23,17 +32,15 @@ export function MobileEntryBar({ lineUrl, lineLabel }: { lineUrl: string; lineLa
         visible ? "translate-y-0" : "pointer-events-none translate-y-full"
       }`}
     >
-      <a
-        href={lineUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-track="line_click"
-        data-track-placement="sticky_bar"
+      <LineAddButton
+        lineUrl={lineUrl}
+        loginEnabled={lineLoginEnabled}
+        placement="sticky_bar"
         tabIndex={visible ? 0 : -1}
         className="flex h-12 items-center justify-center rounded-full bg-line text-base font-bold text-white focus-visible:ring-[3px] focus-visible:ring-line/40 focus-visible:outline-none"
       >
         {lineLabel}
-      </a>
+      </LineAddButton>
     </div>
   );
 }

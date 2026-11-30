@@ -173,6 +173,22 @@ npm run db:types                  # DB の型を src/lib/supabase/database.types
 npx shadcn@latest add <component> # shadcn/ui コンポーネント追加
 ```
 
+## 流入元（LINE ログイン）
+
+LP から友だち追加までの間で広告の情報が途切れないよう、LP の「LINE で友だち追加」ボタンから LINE ログインを経由させ、LINE ユーザー ID と LP の流入元（utm など）を結び付けます。
+
+```
+LP（utm 付き）→ ボタン → /api/line/login（流入元を Cookie に入れて LINE ログインへ）
+  → LINE ログイン（同じ画面で友だち追加も表示: bot_prompt=aggressive）
+  → /api/line/login/callback（LINE ユーザー ID を確認し、line_attributions に流入元を保存）
+  → 友だち追加の URL へ → 友だち追加 → 登録者に流入元を写す → フォームの回答（応募）にも写す
+```
+
+- **環境変数**: `LINE_LOGIN_CHANNEL_ID` / `LINE_LOGIN_CHANNEL_SECRET`。未設定なら、ボタンはこれまでどおり友だち追加の URL を直接開く
+- **LINE Developers の設定**: LINE ログインのチャネルを Messaging API のチャネルと**同じプロバイダー**に作る（違うと LINE ユーザー ID が一致しない）。コールバック URL に `https://<ドメイン>/api/line/login/callback` を登録。「リンクされた LINE 公式アカウント」に公式アカウントを設定し、チャネルを公開状態にする
+- **記録するもの**: 最初の 1 回の流入元（`line_attributions` → `candidates.utm_*` など）。登録者一覧の「流入元」、応募一覧の流入元で見られる
+- **記録できない場合**: ログインを断った・LP のボタンを通らずに友だち追加した（QR コード・検索など）場合は「不明」。どちらの場合も友だち追加はできる
+
 ## LINE 連携（自動返信）
 
 流れは「導線（LP → LINE → フォーム）」を参照。

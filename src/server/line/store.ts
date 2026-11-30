@@ -83,6 +83,9 @@ export function createLineStore(
           .single<{ id: string }>();
         if (insertError) throw insertError;
         candidateId = created.id;
+        // LINE ログイン（LP のボタン）で先に記録した流入元があれば写す
+        const { error: attrError } = await db.rpc("apply_line_attribution", { p_line_user_id: lineUserId });
+        if (attrError) console.error(attrError);
       }
       const { error: linkError } = await db
         .from("line_users")

@@ -202,6 +202,8 @@ export default async function CandidatesPage({
                       {c.prefectureCode && <span className="ml-2 text-muted-foreground">{prefectureName(c.prefectureCode)}</span>}
                       {c.birthDate && <span className="ml-2 text-muted-foreground">{ageFromBirthDate(c.birthDate)} 歳</span>}
                     </dd>
+                    <dt className="text-muted-foreground">流入元</dt>
+                    <dd className="min-w-0 break-words text-muted-foreground">{c.source?.campaign ?? "—"}</dd>
                     <dt className="text-muted-foreground">登録日</dt>
                     <dd>{formatJstDateTime(c.createdAt)}</dd>
                   </dl>
@@ -215,7 +217,7 @@ export default async function CandidatesPage({
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-left">
                 <tr>
-                  {["氏名", "ステータス", "LINE", "フォーム", "電話番号", "年齢", "都道府県", "登録日"].map((h) => (
+                  {["氏名", "ステータス", "LINE", "フォーム", "電話番号", "年齢", "都道府県", "流入元", "登録日"].map((h) => (
                     <th key={h} className="px-3 py-2 font-medium whitespace-nowrap">
                       {h}
                     </th>
@@ -273,6 +275,9 @@ export default async function CandidatesPage({
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         {c.prefectureCode ? prefectureName(c.prefectureCode) : "—"}
+                      </td>
+                      <td className="max-w-48 truncate px-3 py-2 whitespace-nowrap text-muted-foreground" title={c.source?.campaign}>
+                        {c.source?.campaign ?? "—"}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">{formatJstDateTime(c.createdAt)}</td>
                     </ClickableRow>

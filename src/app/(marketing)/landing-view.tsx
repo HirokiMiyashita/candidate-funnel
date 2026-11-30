@@ -13,9 +13,12 @@ export type LpSectionKey = "basic" | "hero" | "contact" | "forYou" | "steps" | "
  */
 export function LandingView({
   content: c,
+  lineLoginEnabled = false,
   preview = false,
 }: {
   content: LpContent;
+  /** LINE ログインを経由して流入元を記録する（LINE ログインの設定があるとき） */
+  lineLoginEnabled?: boolean;
   /** 管理画面のプレビュー表示（計測しない） */
   preview?: boolean;
 }) {
@@ -41,7 +44,7 @@ export function LandingView({
                 {c.hero.lead}
               </p>
               <div id="hero-cta" data-lp-section="contact" className="mt-9">
-                <ContactButtons contact={c.contact} />
+                <ContactButtons contact={c.contact} lineLoginEnabled={lineLoginEnabled} />
                 {c.contact.lineNote && <p className="mt-3 text-sm text-mist">{c.contact.lineNote}</p>}
               </div>
               <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink/75">
@@ -127,7 +130,7 @@ export function LandingView({
       {/* 計測（管理画面のプレビューでは記録しない） */}
       {!preview && <LpTracker />}
 
-      <MobileEntryBar lineUrl={c.contact.lineUrl} lineLabel={c.contact.lineLabel} />
+      <MobileEntryBar lineUrl={c.contact.lineUrl} lineLabel={c.contact.lineLabel} lineLoginEnabled={lineLoginEnabled} />
     </>
   );
 }

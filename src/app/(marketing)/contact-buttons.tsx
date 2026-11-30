@@ -1,5 +1,6 @@
 import type { LpContent } from "@/lib/lp-content/schema";
 import type { TrackPlacement } from "@/lib/tracking/schema";
+import { LineAddButton } from "./line-add-button";
 
 /**
  * LINE の友だち追加ボタン。
@@ -8,10 +9,13 @@ import type { TrackPlacement } from "@/lib/tracking/schema";
  */
 export function ContactButtons({
   contact,
+  lineLoginEnabled = false,
   size = "lg",
   placement = "hero",
 }: {
   contact: LpContent["contact"];
+  /** LINE ログインを経由して流入元を記録する */
+  lineLoginEnabled?: boolean;
   size?: "lg" | "sm";
   /** 計測用の設置場所 */
   placement?: TrackPlacement;
@@ -20,17 +24,15 @@ export function ContactButtons({
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-      <a
-        href={contact.lineUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-track="line_click"
-        data-track-placement={placement}
+      <LineAddButton
+        lineUrl={contact.lineUrl}
+        loginEnabled={lineLoginEnabled}
+        placement={placement}
         className={`inline-flex ${height} items-center justify-center gap-2.5 rounded-full bg-line px-7 whitespace-nowrap font-bold text-white shadow-[0_6px_0_#04a044] transition-colors hover:bg-[#05b34c] focus-visible:ring-4 focus-visible:ring-line/40 focus-visible:outline-none active:translate-y-1 active:shadow-[0_2px_0_#04a044]`}
       >
         <ChatIcon className="size-6" />
         {contact.lineLabel}
-      </a>
+      </LineAddButton>
     </div>
   );
 }

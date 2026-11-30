@@ -117,6 +117,19 @@ export function CandidatePanel({
             {c.birthDate ? `${formatDate(c.birthDate)}（${ageFromBirthDate(c.birthDate)} 歳）` : "—"}
           </Info>
           <Info label="都道府県">{c.prefectureCode ? prefectureName(c.prefectureCode) : "—"}</Info>
+          <Info label="流入元">
+            {c.source ? (
+              <>
+                {c.source.campaign}
+                {c.source.utmContent && (
+                  <span className="block text-xs text-muted-foreground">utm_content: {c.source.utmContent}</span>
+                )}
+                {c.source.referrer && <span className="block text-xs text-muted-foreground">参照元: {c.source.referrer}</span>}
+              </>
+            ) : (
+              <span className="text-muted-foreground">不明（LP の LINE ボタンを通らずに友だち追加した人など）</span>
+            )}
+          </Info>
         </Section>
 
         <Section title="フォームの回答">

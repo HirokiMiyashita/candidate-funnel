@@ -30,6 +30,13 @@ type CandidateRow = {
   status_id: string;
   status_updated_at: string | null;
   awaiting_reply_since: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  utm_content: string | null;
+  referrer: string | null;
+  landing_url: string | null;
+  attributed_at: string | null;
   last_message_at: string | null;
   created_at: string;
   applications: ApplicationSummaryRow[];
@@ -37,7 +44,8 @@ type CandidateRow = {
 };
 
 const CANDIDATE_COLUMNS = `id, full_name, birth_date, phone, prefecture_code, line_user_id, line_linked_at, line_display_name,
-  form_answered_at, status_id, status_updated_at, awaiting_reply_since, last_message_at, created_at`;
+  form_answered_at, status_id, status_updated_at, awaiting_reply_since, last_message_at, created_at,
+  utm_source, utm_medium, utm_campaign, utm_content, referrer, landing_url, attributed_at`;
 
 const LIST_LIMIT = 300;
 
@@ -80,6 +88,15 @@ function baseFields(r: CandidateRow, chatUrl: (id: string | null) => string | nu
     statusUpdatedAt: r.status_updated_at,
     awaitingReplySince: r.awaiting_reply_since,
     lastMessageAt: r.last_message_at,
+    /** 流入元（LINE ログイン経由で LP から来た人・以前の LP のフォームの人。分からなければ null） */
+    source: r.attributed_at
+      ? {
+          campaign: formatCampaign({ utmSource: r.utm_source, utmMedium: r.utm_medium, utmCampaign: r.utm_campaign }),
+          utmContent: r.utm_content,
+          referrer: r.referrer,
+          landingUrl: r.landing_url,
+        }
+      : null,
     createdAt: r.created_at,
   };
 }
@@ -150,7 +167,6 @@ export const candidatesRouter = {
           return {
             ...baseFields(r, chatUrl),
             applicationCount: apps.length,
-            firstCampaign: apps.at(-1)?.campaign ?? null,
             // メモの件数（一覧と同じ問い合わせで数える）
             noteCount: r.candidate_notes?.[0]?.count ?? 0,
           };
